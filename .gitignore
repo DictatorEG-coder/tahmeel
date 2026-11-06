@@ -1,0 +1,23 @@
+.secrets/
+dist/
+build/
+.dart_tool/
+.gradle/
+*.jks
+*.keystore
+key.properties
+local.properties
+.flutter-plugins*
+.packages
+.idea/
+android/app/src/main/jniLibs/
+__pycache__/
+*.pyc
+*.iml
+*.local.md
+*.local.sh
+CLAUDE.local.md
+docs/superpowers/
+
+# Video projects made beside the app are not part of it
+previews/
