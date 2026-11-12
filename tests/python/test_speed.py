@@ -1,0 +1,80 @@
+"""Checks the download-path changes of engine 1.4.0 against a fake yt-dlp, so no network is needed."""
+import sys
+import threading
+import time
+import types
+
+import engine
+
+
+class FakeYDL:
+    calls = {"extract": 0, "download": 0}
+    barrier = None
+
+    def __init__(self, opts):
+        self.opts = opts
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def extract_info(self, url, download=False):
+        FakeYDL.calls["extract"] += 1
+        return {"id": "x", "title": "t", "extractor": "fake", "formats": [
+            {"format_id": "v", "ext": "mp4", "vcodec": "avc1", "acodec": "none", "height": 720, "width": 1280, "tbr": 900},
+            {"format_id": "a", "ext": "m4a", "vcodec": "none", "acodec": "mp4a", "abr": 128},
+        ]}
+
+    def process_ie_result(self, data, download=False):
+        if not download:
+            fmts = data["formats"]
+            return {"requested_formats": fmts}
+        FakeYDL.calls["download"] += 1
+        fmt = self.opts["format"]
+        path = self.opts["outtmpl"].replace("%(extractor)s_%(id).60B", "fake_x").replace("%(ext)s", "mp4" if fmt == "v" else "m4a")
+        for hook in self.opts.get("progress_hooks", []):
+            hook({"status": "downloading", "filename": path, "downloaded_bytes": 50, "total_bytes": 100, "speed": 10.0})
+        if FakeYDL.barrier:
+            FakeYDL.barrier.wait(timeout=3)  # only passes if both streams run at the same time
+        with open(path, "wb") as f:
+            f.write(b"0")
+        return {"requested_downloads": [{"filepath": path}]}
+
+
+def _install(monkeypatch_free=True):
+    fake = types.ModuleType("yt_dlp")
+    fake.YoutubeDL = FakeYDL
+    fake.version = types.SimpleNamespace(__version__="fake")
+    sys.modules["yt_dlp"] = fake
+    engine._cache.clear()
+    FakeYDL.calls.update(extract=0, download=0)
+    FakeYDL.barrier = None
+
+
+def test_preview_is_reused_by_download(tmp_path):
+    _install()
+    engine.info("https://example.com/video")
+    assert FakeYDL.calls["extract"] == 1
+    out = engine.download("https://example.com/video", "q720", str(tmp_path), lambda p, s: False)
+    assert '"ok": true' in out
+    assert FakeYDL.calls["extract"] == 1  # no second extraction
+
+
+def test_video_and_audio_download_together(tmp_path):
+    _install()
+    FakeYDL.barrier = threading.Barrier(2)
+    out = engine.download("https://example.com/video2", "q720", str(tmp_path), lambda p, s: False)
+    assert '"ok": true' in out and FakeYDL.calls["download"] == 2
+
+
+def test_extraction_budget_gives_a_reason(tmp_path):
+    _install()
+    old = engine._EXTRACT_BUDGET
+    engine._EXTRACT_BUDGET = -1
+    try:
+        out = engine.download("https://example.com/video3", "q720", str(tmp_path), lambda p, s: False)
+    finally:
+        engine._EXTRACT_BUDGET = old
+    assert '"code": "network"' in out and "took too long" in out

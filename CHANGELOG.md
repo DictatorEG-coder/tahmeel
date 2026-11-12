@@ -4,6 +4,27 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Settings: number of simultaneous downloads (1 to 4, default 2)
+
+### Added
+
+- Tools tab: SRT subtitles (only the languages the link really offers), trim without re-encoding (or exact with re-encoding), compress with three levels, convert to MP4, and audio extraction to M4A. The original file is never changed
+- New launcher icon with adaptive and monochrome layers
+- Media3 Transformer as a dependency (Apache-2.0), listed in THIRD_PARTY_NOTICES
+- Setting for how many downloads run at once (1 to 4, default 2); the notification shows a count when several run
+
+### Changed
+
+- Engine 1.4.0: the download right after a preview reuses the preview's extraction instead of extracting the link again (the slowest step on YouTube)
+- Video and audio streams download at the same time instead of one after the other
+- HLS/DASH streams fetch up to 4 fragments at once, with more fragment and extractor retries
+- An extraction that exceeds 150 seconds (all YouTube clients together) fails with a clear "took too long" message instead of waiting forever
+- yt-dlp's verbose output is off; it only slowed the engine down
+
 ## [1.3.0] - 2026-10-28
 
 ### Added

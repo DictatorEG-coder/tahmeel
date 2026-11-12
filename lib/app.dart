@@ -7,6 +7,7 @@ import 'engine/engine_api.dart';
 import 'ui/downloads_page.dart';
 import 'ui/home_page.dart';
 import 'ui/settings_page.dart';
+import 'ui/tools_page.dart';
 
 class TahmeelApp extends StatelessWidget {
   const TahmeelApp({super.key});
@@ -52,9 +53,10 @@ class _ShellState extends State<Shell> {
       body: IndexedStack(
         index: _index,
         children: [
-          HomePage(onStarted: () => setState(() => _index = 1), onOpenSettings: () => setState(() => _index = 2)),
+          HomePage(onStarted: () => setState(() => _index = 1), onOpenSettings: () => setState(() => _index = 3)),
           const DownloadsPage(),
-          SettingsPage(active: _index == 2),
+          const ToolsPage(),
+          SettingsPage(active: _index == 3),
         ],
       ),
       bottomNavigationBar: NavigationBarTheme(
@@ -87,6 +89,11 @@ class _ShellState extends State<Shell> {
               icon: Icon(Icons.download_outlined),
               selectedIcon: Icon(Icons.download_rounded),
               label: S.downloads,
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.build_outlined),
+              selectedIcon: Icon(Icons.build_rounded),
+              label: S.tools,
             ),
             NavigationDestination(
               icon: Icon(Icons.settings_outlined),

@@ -21,6 +21,8 @@ The interface is in Arabic.
 - Fills in a link you copied as soon as you open the app
 - Downloads playlists, albums and posts with several videos; you pick the items and follow each one
 - Keeps downloading in the background with a progress notification, and saves to `Download/Tahmeel` or a folder you choose
+- Downloads up to four files at once (a setting), fetching a video and its audio side by side
+- Tools tab: saves a video's subtitles as SRT, trims a clip without re-encoding, compresses, converts to MP4 and extracts audio to M4A, all on the phone and without touching the original
 - Updates its downloader on its own and tells you in Settings when a new app version exists
 - Keeps nothing about you: no account, no analytics, no log files. Details in [docs/PRIVACY.md](docs/PRIVACY.md)
 
@@ -51,7 +53,7 @@ A bug report is most useful with the link, the message the app showed and your A
 
 ## License
 
-[MIT](LICENSE). Bundled components keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE). Tahmeel is a modified and extended version of [Nazzel](https://github.com/Zaky1m/nazzel) by Zaky1m, which is also MIT; the original copyright notice is kept in LICENSE and the changes are listed in [docs/MODIFICATIONS.md](docs/MODIFICATIONS.md). Bundled components keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## References
 

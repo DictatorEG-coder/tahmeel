@@ -48,6 +48,21 @@ object PyBridge {
         JSONObject(engine(ctx).callAttr("download", url, optionId, outDir, cb).toString())
     }
 
+    // A signed engine update older than these functions answers with an error instead of crashing the call.
+    private fun guarded(block: () -> JSONObject): JSONObject = try {
+        block()
+    } catch (e: Exception) {
+        JSONObject().put("ok", false).put("code", "unsupported").put("message", e.javaClass.simpleName)
+    }
+
+    fun subtitles(ctx: Context, url: String): JSONObject = guarded {
+        repairing(ctx) { JSONObject(engine(ctx).callAttr("subtitles", url).toString()) }
+    }
+
+    fun subtitle(ctx: Context, url: String, lang: String, auto: Boolean): JSONObject = guarded {
+        repairing(ctx) { JSONObject(engine(ctx).callAttr("subtitle", url, lang, auto).toString()) }
+    }
+
     fun update(ctx: Context): JSONObject = JSONObject(engine(ctx).callAttr("update").toString())
 
     fun version(ctx: Context): String =

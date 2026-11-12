@@ -22,6 +22,7 @@ class _SettingsPageState extends State<SettingsPage> {
   final _api = EngineApi.instance;
   String _quality = 'best';
   bool _ask = true;
+  int _concurrent = 2;
   Map<String, dynamic> _stats = const {};
   String _version = '';
   String _location = '';
@@ -59,6 +60,10 @@ class _SettingsPageState extends State<SettingsPage> {
     });
     _api.getPref('ask_quality').then((v) {
       if (mounted && v == '0') setState(() => _ask = false);
+    });
+    _api.getPref('max_concurrent').then((v) {
+      final n = int.tryParse(v ?? '');
+      if (mounted && n != null && n >= 1 && n <= 4) setState(() => _concurrent = n);
     });
     _api.getPref('default_quality').then((v) {
       if (mounted && v != null && _choices.contains(v)) setState(() => _quality = v);
@@ -171,6 +176,34 @@ class _SettingsPageState extends State<SettingsPage> {
                                     onTap: () {
                                       setState(() => _quality = c);
                                       _api.setPref('default_quality', c);
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(height: 1, color: p.line),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _title(p, S.concurrent),
+                            const SizedBox(height: 2),
+                            Text(S.concurrentNote, style: TextStyle(color: p.mute, fontSize: 12)),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final n in const [1, 2, 3, 4])
+                                  QualityChip(
+                                    label: '$n',
+                                    selected: _concurrent == n,
+                                    onTap: () {
+                                      setState(() => _concurrent = n);
+                                      _api.setPref('max_concurrent', '$n');
                                     },
                                   ),
                               ],

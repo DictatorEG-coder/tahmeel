@@ -12,6 +12,7 @@ import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.Executors
 
@@ -28,6 +29,8 @@ class EngineChannel(
     private val main = Handler(Looper.getMainLooper())
     private val channel = MethodChannel(messenger, "app.tahmeel/engine")
     private var pendingPick: MethodChannel.Result? = null
+    private var pendingMedia: MethodChannel.Result? = null
+    private val toolCancel = java.util.concurrent.atomic.AtomicBoolean(false)
 
     init {
         if (attachEvents) Events.sink = { id -> main.post { channel.invokeMethod("changed", id) } }
@@ -39,6 +42,24 @@ class EngineChannel(
     }
 
     fun onActivityResult(code: Int, resultCode: Int, data: Intent?) {
+        if (code == PICK_MEDIA) {
+            val waiting = pendingMedia ?: return
+            pendingMedia = null
+            val picked = data?.data
+            if (resultCode != Activity.RESULT_OK || picked == null) {
+                waiting.success(null)
+                return
+            }
+            worker.execute {
+                val answer = try {
+                    Tools.describe(Tools.info(ctx, picked)).put("uri", picked.toString()).toString()
+                } catch (e: Exception) {
+                    null
+                }
+                main.post { if (answer != null) waiting.success(answer) else waiting.error("unreadable", "unreadable media", null) }
+            }
+            return
+        }
         if (code != PICK_FOLDER) return
         val pending = pendingPick ?: return
         pendingPick = null
@@ -156,6 +177,40 @@ class EngineChannel(
                     activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.isSuccess)
             }
+            "pickMedia" -> {
+                pendingMedia?.success(null)
+                pendingMedia = result
+                activity.startActivityForResult(
+                    Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                        .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("video/*", "audio/*")), PICK_MEDIA
+                )
+            }
+            "toolRun" -> {
+                val args = call.arguments as Map<*, *>
+                toolCancel.set(false)
+                worker.execute {
+                    val answer = Tools.run(ctx, args, toolCancel) { push("toolProgress", it) }.toString()
+                    main.post { result.success(answer) }
+                }
+            }
+            "toolCancel" -> {
+                toolCancel.set(true)
+                result.success(true)
+            }
+            "subtitles" -> background(result) {
+                PyBridge.subtitles(ctx, call.argument<String>("url")!!).toString()
+            }
+            "subtitleSave" -> background(result) {
+                val res = PyBridge.subtitle(
+                    ctx, call.argument<String>("url")!!, call.argument<String>("lang")!!, call.argument<Boolean>("auto") ?: false
+                )
+                if (!res.optBoolean("ok")) res.toString() else {
+                    val lang = res.optString("lang")
+                    val name = res.optString("title").ifBlank { "subtitles" } + ".$lang"
+                    val uri = Tools.saveText(ctx, res.getString("srt"), name)
+                    JSONObject().put("ok", true).put("uri", uri.toString()).put("name", name).toString()
+                }
+            }
             "saveLocation" -> result.success(MediaSaver.label(ctx))
             "pickFolder" -> {
                 pendingPick?.success(null)
@@ -230,5 +285,6 @@ class EngineChannel(
 
     private companion object {
         const val PICK_FOLDER = 41
+        const val PICK_MEDIA = 42
     }
 }

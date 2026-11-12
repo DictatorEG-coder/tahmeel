@@ -13,6 +13,7 @@ Tahmeel ships with the following components. Each keeps its own license.
 | [certifi](https://github.com/certifi/python-certifi) | CA certificates | MPL-2.0 |
 | [PyCryptodome](https://github.com/Legrandin/pycryptodome) | Encrypted HLS and update signatures | BSD-2-Clause and public domain |
 | [Chaquopy](https://github.com/chaquo/chaquopy) | Python runtime for Android | MIT |
+| [AndroidX Media3](https://github.com/androidx/media) (Transformer, effect, common) | Trim, compress, convert and extract audio | Apache-2.0 |
 | [Flutter](https://github.com/flutter/flutter) | User interface | BSD-3-Clause |
 | [IBM Plex Sans Arabic](https://github.com/IBM/plex) | Body font | SIL OFL 1.1 (`assets/fonts/OFL-IBMPlexSansArabic.txt`) |
 | [Readex Pro](https://github.com/ThomasJockin/readexpro) | Heading font | SIL OFL 1.1 (`assets/fonts/OFL-ReadexPro.txt`) |

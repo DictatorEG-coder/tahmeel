@@ -109,6 +109,15 @@ class DownloadItem {
   );
 }
 
+class SubtitleTrack {
+  const SubtitleTrack(this.lang, this.name, this.auto);
+  factory SubtitleTrack.fromJson(Map<String, dynamic> j) =>
+      SubtitleTrack(j['lang'] as String, j['name'] as String? ?? j['lang'] as String, j['auto'] == true);
+  final String lang;
+  final String name;
+  final bool auto;
+}
+
 class EngineFailure implements Exception {
   const EngineFailure(this.code, [this.message = '']);
   final String code;

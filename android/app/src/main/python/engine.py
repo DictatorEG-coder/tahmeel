@@ -4,22 +4,33 @@ Every public function returns a JSON string and never raises, so the Kotlin side
 to parse one shape: {"ok": true, ...} or {"ok": false, "code": ..., "message": ...}.
 """
 import hashlib
+import html
 import importlib
 import json
 import os
 import re
 import sys
 import tempfile
+import threading
 import time
 import traceback
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 # Bumped whenever engine.py changes; signed engine updates only apply when newer than this.
-ENGINE_VERSION = "1.3.0"
+ENGINE_VERSION = "1.4.0"
 
 _RELEASES = "https://github.com/yt-dlp/yt-dlp/releases"
 _API_LATEST = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
 _TIMEOUT = 25
+# Total time one extraction (all YouTube clients together) may take before the user gets a reason instead of a spinner.
+_EXTRACT_BUDGET = 150
+# Fragments of HLS/DASH streams fetched at once; yt-dlp ignores this for plain single-file downloads.
+_FRAGMENTS = 4
+# The preview already extracted the link; the download right after it reuses that result.
+_CACHE_TTL = 300
+_cache = {}
+_cache_lock = threading.Lock()
 _data_dir = None
 _qjs_path = None
 _store = False
@@ -156,6 +167,28 @@ def _logged(always):
     return deco
 
 
+def _cache_get(url, client):
+    with _cache_lock:
+        hit = _cache.get((url, client))
+        if hit and time.time() - hit[0] < _CACHE_TTL:
+            return hit[1]
+        _cache.pop((url, client), None)
+    return None
+
+
+def _cache_put(url, client, data):
+    with _cache_lock:
+        if len(_cache) >= 8:
+            _cache.pop(min(_cache, key=lambda k: _cache[k][0]), None)
+        _cache[(url, client)] = (time.time(), data)
+
+
+def _deadline_check(lg, started):
+    """Raises a clear timeout once an extraction has used its whole budget."""
+    if time.time() - started > _EXTRACT_BUDGET:
+        raise EngineError("network", "timeout: the site took too long to answer")
+
+
 def _single(info):
     if info.get("_type") == "playlist":
         entries = [e for e in (info.get("entries") or []) if e]
@@ -270,6 +303,10 @@ def _opts(extra=None, lg=None):
         "noplaylist": True,
         "socket_timeout": _TIMEOUT,
         "retries": 3,
+        "fragment_retries": 5,
+        "extractor_retries": 2,
+        "concurrent_fragment_downloads": _FRAGMENTS,
+        "continuedl": True,
         "restrictfilenames": True,
         "nopart": False,
         "noprogress": True,
@@ -280,7 +317,7 @@ def _opts(extra=None, lg=None):
         # YouTube's signature and n-parameter challenges are solved by yt-dlp-ejs running inside QuickJS.
         opts["js_runtimes"] = {"quickjs": {"path": _qjs_path}}
     if lg is not None:
-        opts.update({"logger": lg, "verbose": True})
+        opts.update({"logger": lg})
     opts.update(extra or {})
     return opts
 
@@ -342,6 +379,8 @@ def info(url, lg):
         extra.update({"noplaylist": False, "playlist_items": item})
     with yt_dlp.YoutubeDL(_opts(extra, lg)) as ydl:
         data = ydl.extract_info(base, download=False)
+    if not item and data.get("_type") != "playlist" and data.get("formats"):
+        _cache_put(base, None, data)
     if data.get("_type") == "playlist" and not item:
         entries = [e for e in (data.get("entries") or []) if e]
         if len(entries) > 1:
@@ -383,19 +422,27 @@ def download(url, option_id, out_dir, progress_cb, lg):
     base, item = _split_item(url)
     clients = (None,) + (_YT_CLIENTS if _is_youtube(base) else ())
     last = None
+    started = time.time()
     for client in clients:
+        _deadline_check(lg, started)
         extra = {"extractor_args": {"youtube": {"player_client": [client]}}} if client else {}
         if item:
             extra.update({"noplaylist": False, "playlist_items": item})
         lg.add("phase", f"extract {base} item={item} option={option_id} client={client or 'default'}")
         try:
-            with yt_dlp.YoutubeDL(_opts({"skip_download": True, **extra}, lg)) as probe:
-                data = _single(probe.extract_info(base, download=False))
+            data = None if item else _cache_get(base, client)
+            if data is None:
+                with yt_dlp.YoutubeDL(_opts({"skip_download": True, **extra}, lg)) as probe:
+                    data = _single(probe.extract_info(base, download=False))
+                if not item:
+                    _cache_put(base, client, data)
             return _download_info(data, option_id, out_dir, progress_cb, lg, extra)
         except (_Cancelled, EngineError):
             raise
         except Exception as e:  # noqa: BLE001 - only 403 moves on to the next client
             lg.add("attempt", f"client={client or 'default'} failed: {str(e)[:250]}")
+            with _cache_lock:
+                _cache.pop((base, client), None)
             if "403" not in str(e) and "forbidden" not in str(e).lower():
                 raise
             last = e
@@ -410,15 +457,21 @@ def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
     # Chaquopy hands over a Kotlin object exposing onProgress; the probe script passes a plain function.
     report = getattr(progress_cb, "onProgress", progress_cb)
 
+    speeds = {}
+    guard = threading.Lock()
+
     def hook(d):
         if d.get("status") not in ("downloading", "finished"):
             return
         key = d.get("filename") or d.get("tmpfilename") or ""
-        state[key] = (d.get("downloaded_bytes") or 0,
-                      d.get("total_bytes") or d.get("total_bytes_estimate") or 0)
-        grand = max(sum(v[1] for v in state.values()), expected[0])
-        percent = min(99.0, 100.0 * sum(v[0] for v in state.values()) / grand) if grand else 0.0
-        if report(float(percent), float(d.get("speed") or 0.0)):
+        with guard:
+            state[key] = (d.get("downloaded_bytes") or 0,
+                          d.get("total_bytes") or d.get("total_bytes_estimate") or 0)
+            speeds[key] = float(d.get("speed") or 0.0) if d.get("status") == "downloading" else 0.0
+            grand = max(sum(v[1] for v in state.values()), expected[0])
+            percent = min(99.0, 100.0 * sum(v[0] for v in state.values()) / grand) if grand else 0.0
+            speed = sum(speeds.values())
+        if report(float(percent), speed):
             raise _Cancelled()
 
     selector = _selector(option_id, data.get("formats") or [])
@@ -431,8 +484,9 @@ def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
 
     # yt-dlp refuses to merge without ffmpeg, so each stream is fetched on its own and Kotlin
     # muxes video + audio with MediaMuxer. The video stream always comes first.
-    files = []
-    for pick in picks:
+    lock = threading.Lock()
+
+    def fetch(pick):
         fmt = pick["format_id"] if pick else selector
         suffix = f".f{pick['format_id']}" if pick and len(picks) > 1 else ""
         lg.add("phase", f"download stream {fmt}")
@@ -448,7 +502,22 @@ def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
         got = [d["filepath"] for d in (result.get("requested_downloads") or [])
                if d.get("filepath") and os.path.isfile(d["filepath"])]
         lg.add("phase", f"stream {fmt} files={[(os.path.basename(f), os.path.getsize(f)) for f in got]}")
-        files += got
+        return got
+
+    # Video and audio are separate files, so they are fetched side by side; order of the results stays video first.
+    files = []
+    if len(picks) > 1:
+        with ThreadPoolExecutor(max_workers=len(picks)) as pool:
+            futures = [pool.submit(fetch, p) for p in picks]
+            try:
+                for fut in futures:
+                    files += fut.result()
+            except BaseException:
+                for fut in futures:
+                    fut.cancel()
+                raise
+    else:
+        files = fetch(picks[0])
     if not files:
         raise EngineError("unknown", "no output file")
     return {
@@ -458,6 +527,103 @@ def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
         "audio_only": option_id == "audio" or not any(f.get("vcodec") not in (None, "none") for f in picks if f)
         and all(_is_audio(f) for f in picks if f) and any(picks),
     }
+
+
+# ---- subtitles -------------------------------------------------------------------------------------
+# Only formats that convert to SRT exactly are offered; a language with no such format is not listed.
+_SUB_EXT = ("srt", "vtt")
+_TIME = re.compile(r"(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})")
+_TAG = re.compile(r"<[^>]*>")
+
+
+def _sub_tracks(data):
+    tracks = []
+    for auto, key in ((False, "subtitles"), (True, "automatic_captions")):
+        for lang, fmts in (data.get(key) or {}).items():
+            if lang == "live_chat":
+                continue
+            usable = [f for f in (fmts or []) if f.get("url") and f.get("ext") in _SUB_EXT]
+            if usable:
+                name = next((f.get("name") for f in usable if f.get("name")), None) or lang
+                tracks.append({"lang": lang, "name": name, "auto": auto})
+    return tracks
+
+
+def _extracted(base, lg):
+    """The link's full metadata, from the preview's cache when it is still fresh."""
+    data = _cache_get(base, None)
+    if data is None:
+        with _ytdlp().YoutubeDL(_opts({"skip_download": True}, lg)) as ydl:
+            data = _single(ydl.extract_info(base, download=False))
+        _cache_put(base, None, data)
+    return data
+
+
+def _ms(match):
+    h, m, sec, frac = match.groups()
+    return ((int(h or 0) * 60 + int(m)) * 60 + int(sec)) * 1000 + int(frac.ljust(3, "0")[:3])
+
+
+def _stamp(ms):
+    h, rest = divmod(max(0, int(ms)), 3600000)
+    m, rest = divmod(rest, 60000)
+    sec, milli = divmod(rest, 1000)
+    return f"{h:02d}:{m:02d}:{sec:02d},{milli:03d}"
+
+
+def _vtt_to_srt(text, auto=False):
+    """WebVTT to SRT, keeping every cue's timing. Automatic captions repeat the previous line while it
+    scrolls up, so lines already on screen are dropped and the earlier cue is stretched instead."""
+    cues = []
+    for block in re.split(r"\n\s*\n", text.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")):
+        lines = block.split("\n")
+        at = next((i for i, l in enumerate(lines) if "-->" in l), None)
+        if at is None:
+            continue
+        left, right = lines[at].split("-->", 1)
+        a, b = _TIME.search(left), _TIME.search(right)
+        if not a or not b:
+            continue
+        body = [html.unescape(_TAG.sub("", l)).strip() for l in lines[at + 1:]]
+        body = [l for l in body if l]
+        start, end = _ms(a), _ms(b)
+        if auto and cues:
+            fresh = [l for l in body if l not in cues[-1][2]]
+            if not fresh:
+                cues[-1][1] = max(cues[-1][1], end)
+                continue
+            body = fresh
+        if body:
+            cues.append([start, end, body])
+    return "".join(f"{i}\n{_stamp(a)} --> {_stamp(b)}\n" + "\n".join(body) + "\n\n" for i, (a, b, body) in enumerate(cues, 1))
+
+
+@_logged(always=False)
+def subtitles(url, lg):
+    """Lists the subtitle languages the source really offers; an empty list means none."""
+    _check_allowed(url)
+    base, item = _split_item(url)
+    data = _extracted(base, lg)
+    return {"ok": True, "title": data.get("title") or "", "tracks": _sub_tracks(data)}
+
+
+@_logged(always=False)
+def subtitle(url, lang, auto, lg):
+    """One language as SRT text."""
+    _check_allowed(url)
+    base, item = _split_item(url)
+    data = _extracted(base, lg)
+    fmts = [f for f in ((data.get("automatic_captions") if auto else data.get("subtitles")) or {}).get(lang) or []
+            if f.get("url") and f.get("ext") in _SUB_EXT]
+    if not fmts:
+        raise EngineError("missing", "this subtitle language is not available")
+    fmt = next((f for f in fmts if f["ext"] == "srt"), fmts[0])
+    with _ytdlp().YoutubeDL(_opts({"skip_download": True}, lg)) as ydl:
+        raw = ydl.urlopen(fmt["url"]).read().decode("utf-8", "replace")
+    srt = raw if fmt["ext"] == "srt" else _vtt_to_srt(raw, bool(auto))
+    if not srt.strip():
+        raise EngineError("missing", "the subtitle file is empty")
+    return {"ok": True, "srt": srt, "title": data.get("title") or "", "lang": lang}
 
 
 def _fetch(url):

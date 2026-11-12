@@ -62,6 +62,13 @@ android {
     }
 }
 
+dependencies {
+    // Trim, compress and convert on the phone's own codecs; no ffmpeg binary is shipped.
+    implementation("androidx.media3:media3-transformer:1.5.1")
+    implementation("androidx.media3:media3-effect:1.5.1")
+    implementation("androidx.media3:media3-common:1.5.1")
+}
+
 chaquopy {
     defaultConfig {
         // 3.13 is the first version with Android wheels of curl_cffi, which gives yt-dlp browser TLS impersonation.

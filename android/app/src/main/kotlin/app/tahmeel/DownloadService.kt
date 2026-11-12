@@ -19,7 +19,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class DownloadService : Service() {
-    private val executor = Executors.newSingleThreadExecutor()
+    // Up to MAX_LIMIT workers; the Settings value decides how many of them may run at once.
+    private val executor = Executors.newFixedThreadPool(MAX_LIMIT)
+    private val lock = Any()
+    private var workers = 0
+    private val percents = ConcurrentHashMap<String, Int>()
     private val cancels = ConcurrentHashMap<String, AtomicBoolean>()
     private val pending = AtomicInteger(0)
     private val timedOut = AtomicBoolean(false)
@@ -49,15 +53,21 @@ class DownloadService : Service() {
         }
         startForeground(NOTIF_ID, progressNotification("تحميل", 0, true), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         active.set(true)
-        pending.incrementAndGet()
-        executor.execute {
-            try {
-                drain()
-            } finally {
-                if (pending.decrementAndGet() == 0) {
-                    active.set(false)
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+        // Spawning and a worker's decision to quit share one lock, so a row queued at that moment is never stranded.
+        synchronized(lock) {
+            while (workers < limit()) {
+                workers++
+                pending.incrementAndGet()
+                executor.execute {
+                    try {
+                        drain()
+                    } finally {
+                        if (pending.decrementAndGet() == 0) {
+                            active.set(false)
+                            stopForeground(STOP_FOREGROUND_REMOVE)
+                            stopSelf()
+                        }
+                    }
                 }
             }
         }
@@ -75,21 +85,32 @@ class DownloadService : Service() {
         super.onDestroy()
     }
 
+    private fun limit(): Int =
+        (getSharedPreferences("app", Context.MODE_PRIVATE).getString("max_concurrent", null)?.toIntOrNull() ?: DEFAULT_LIMIT)
+            .coerceIn(1, MAX_LIMIT)
+
     private fun drain() {
         while (!timedOut.get()) {
-            val row = store.claimNext() ?: break
+            val row = synchronized(lock) {
+                // A lowered limit lets extra workers retire after their current download.
+                val next = if (workers > limit()) null else store.claimNext()
+                if (next == null) workers--
+                next
+            } ?: return
             Events.changed(row.id)
             run(row)
         }
+        synchronized(lock) { workers-- }
     }
 
     private fun run(row: Row) {
         val flag = AtomicBoolean(false)
         cancels[row.id] = flag
+        percents[row.id] = 0
         val outDir = File(cacheDir, "dl/${row.id}")
         var lastPush = 0L
         try {
-            manager.notify(NOTIF_ID, progressNotification(row.title, 0, true, row.id))
+            notifyProgress(row)
             val res = PyBridge.download(this, row.url, row.optionId, outDir.path, DownloadProgress { percent, speed ->
                 if (percent < 0) return@DownloadProgress flag.get()
                 val now = System.currentTimeMillis()
@@ -97,7 +118,8 @@ class DownloadService : Service() {
                     lastPush = now
                     store.progress(row.id, percent, speed)
                     Events.changed(row.id)
-                    manager.notify(NOTIF_ID, progressNotification(row.title, percent.toInt(), false, row.id))
+                    percents[row.id] = percent.toInt()
+                    notifyProgress(row)
                 }
                 flag.get()
             })
@@ -117,6 +139,7 @@ class DownloadService : Service() {
             )
         } finally {
             cancels.remove(row.id)
+            percents.remove(row.id)
             outDir.deleteRecursively()
             Events.changed(row.id)
         }
@@ -157,6 +180,16 @@ class DownloadService : Service() {
                 .setAutoCancel(true)
                 .build()
         )
+    }
+
+    // One foreground notification serves every running download: its own title when alone, a count when several.
+    private fun notifyProgress(row: Row) {
+        val n = percents.size
+        if (n <= 1) {
+            manager.notify(NOTIF_ID, progressNotification(row.title, percents[row.id] ?: 0, (percents[row.id] ?: 0) == 0, row.id))
+        } else {
+            manager.notify(NOTIF_ID, progressNotification("جارٍ تحميل $n ملفات", percents.values.sum() / n, false))
+        }
     }
 
     private fun progressNotification(title: String, percent: Int, indeterminate: Boolean, id: String? = null): Notification {
@@ -212,6 +245,8 @@ class DownloadService : Service() {
         private const val CHANNEL = "downloads"
         private const val CHANNEL_DONE = "downloads_done"
         private const val NOTIF_ID = 1
+        private const val DEFAULT_LIMIT = 2
+        private const val MAX_LIMIT = 4
         val active = AtomicBoolean(false)
 
         fun start(ctx: Context) {

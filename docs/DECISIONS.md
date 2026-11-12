@@ -99,3 +99,25 @@ unchanged.
 
 Why: one code base, two policies, and the switch is a build flag that cannot be
 flipped by the user.
+
+## Reuse the preview extraction, and stream video and audio in parallel
+
+**Context.** Every download extracted the link again after the preview, and on YouTube each extraction runs the JavaScript challenge solver; the 403 fallback repeated it for up to four clients. Streams were fetched one after the other.
+**Decision.** Keep the last few extractions for five minutes, cap one extraction at 150 seconds, and fetch the two streams in two threads. **Why.** Nothing in RAM has to survive a restart, so the cache is only an optimisation. Parallel fetching uses two connections, not more, because a source that throttles per connection gains nothing from extra ones. Not yet measured on a real phone.
+
+## Media3 Transformer instead of ffmpeg for the Tools tab
+
+**Context.** Trimming, compressing and converting need a codec pipeline. The "No ffmpeg" decision above stands for downloads, and the usual Android ffmpeg wrapper (ffmpeg-kit) was retired by its author.
+**Decision.** Trimming and audio extraction copy streams with `MediaExtractor` and `MediaMuxer`; everything that must be re-encoded uses Media3 Transformer. **Why.** It uses the phone's hardware codecs, which is faster and cooler than software ffmpeg, and adds a few megabytes instead of tens. **Cost.** Output is MP4 (H.264/AAC) or M4A only. MP3, WebM and MKV output are not offered, because Android has no MP3 encoder and adding one means shipping ffmpeg or LAME. Nothing for them is shown in the app.
+
+## Trim starts at a key frame unless the user asks for exact
+
+**Decision.** The default cut copies streams and so starts at the key frame before the chosen time; the app reports the real start. An "exact" option re-encodes. **Why.** Copying keeps the original quality and takes seconds, and pretending it was frame-exact would be wrong.
+
+## Subtitles are only what the source publishes
+
+**Decision.** The app lists and saves subtitle tracks the site already provides (uploaded or automatic) in a format that converts to SRT without guessing. **Why.** Listing a language that does not exist would be a dead button, and converting TTML or JSON3 would need a second, untested parser.
+
+## Speech to text is not in this version
+
+**Context.** The plan was an on-device Whisper model. **Decision.** Not shipped. **Why.** It needs whisper.cpp compiled with the NDK, audio decoded to 16 kHz PCM, and a model of roughly 75 MB (tiny) to 466 MB (small) downloaded after the user agrees; Arabic is poor below the small model. That could not be built or tried here, and a button that fails on real phones is worse than none. **Next step.** whisper.cpp added as a pinned submodule built by the Android workflow, model download with size and free-RAM check, tested on a real phone first.

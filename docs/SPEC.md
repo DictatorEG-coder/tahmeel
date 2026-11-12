@@ -46,9 +46,10 @@ is no server, account or tracking.
 
 ## Downloading
 
-- One download runs at a time in a foreground service with a progress
-  notification and a cancel action; it keeps going when the app is closed
-- Separate video and audio streams are downloaded one after the other and
+- Up to 2 downloads run at once (1 to 4, chosen in Settings) in a foreground service with a progress
+  notification and a cancel action; it keeps going when the app is closed. With several running, the
+  notification shows their count and average progress
+- Separate video and audio streams are downloaded side by side and
   combined into MP4 with Android's `MediaMuxer`, without re-encoding.
   HLS downloads, which arrive as MPEG-TS, are remuxed into MP4 the same way
 - Files are saved through MediaStore to `Download/Tahmeel`, video and audio
@@ -60,6 +61,28 @@ is no server, account or tracking.
   curl_cffi
 - If extraction fails because a site changed, the downloader updates itself
   once and retries
+
+## Tools
+
+A tab with five tools. None of them touches the original file; results are saved
+through the same save location as downloads.
+
+- Subtitles. A link is looked up and only the languages it really offers are listed
+  (uploaded and automatic, as WebVTT or SRT). The chosen one is saved as `.srt` with the
+  original timing; WebVTT is converted cue by cue and the repeated lines of automatic
+  captions are merged. A link with no subtitles says so instead of offering anything
+- Trim. A file picked from the phone, a start and an end time. The fast mode copies the
+  streams into an MP4 without re-encoding, so it starts at the key frame at or before the
+  start time and the app says where it really started. The exact mode re-encodes (H.264/AAC).
+  When a file cannot be copied into MP4 the cut falls back to re-encoding and says so
+- Compress. Three levels (light, medium, strong) that cap the picture height at 1080,
+  720 or 480 and the video bitrate, never above what the file already has. The expected
+  size is shown first and the real reduction afterwards
+- Convert. Any video the phone can decode to MP4 (H.264 with AAC)
+- Audio. The sound of a video or audio file as M4A: copied as is when it is AAC, otherwise
+  encoded at 128 or 192 kbps
+- One tool runs at a time, with a progress bar and a cancel button. The app must stay open
+  while it works
 
 ## Errors
 
@@ -117,4 +140,4 @@ small capitals; names, links and numbers are not changed.
 
 ## Out of scope
 
-Logging in or cookies, trimming, MP3 conversion, iOS.
+Logging in or cookies, MP3 and other audio formats, WebM/MKV output, speech to text (see DECISIONS.md), iOS.
