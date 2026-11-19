@@ -169,6 +169,44 @@ class EngineChannel(
                 Events.changed("many")
                 true
             }
+            "telegramStatus" -> background(result) { PyBridge.telegramStatus(ctx).toString() }
+            "telegramSendCode" -> background(result) {
+                val apiId = call.argument<String>("apiId").orEmpty().trim()
+                val apiHash = call.argument<String>("apiHash").orEmpty().trim()
+                val phone = call.argument<String>("phone").orEmpty().trim()
+                if (apiId.isEmpty() || apiHash.isEmpty() || phone.isEmpty()) {
+                    JSONObject().put("ok", false).put("message", "API ID, API hash and phone are required").toString()
+                } else {
+                    val res = PyBridge.telegramSendCode(ctx, apiId, apiHash, phone)
+                    if (res.optBoolean("ok")) {
+                        TelegramVault.put(ctx, "api_id", apiId)
+                        TelegramVault.put(ctx, "api_hash", apiHash)
+                        TelegramVault.put(ctx, "phone", phone)
+                        TelegramVault.put(ctx, "session", res.optString("session"))
+                        TelegramVault.put(ctx, "phone_code_hash", res.optString("phone_code_hash"))
+                    }
+                    res.toString()
+                }
+            }
+            "telegramVerifyCode" -> background(result) {
+                val code = call.argument<String>("code").orEmpty().trim()
+                val res = PyBridge.telegramSignInCode(ctx, code)
+                if (res.optBoolean("ok") || res.optString("code") == "password_required") {
+                    TelegramVault.put(ctx, "session", res.optString("session"))
+                }
+                if (res.optBoolean("ok")) TelegramVault.put(ctx, "phone_code_hash", null)
+                res.toString()
+            }
+            "telegramVerifyPassword" -> background(result) {
+                val password = call.argument<String>("password").orEmpty()
+                val res = PyBridge.telegramSignInPassword(ctx, password)
+                if (res.optBoolean("ok")) {
+                    TelegramVault.put(ctx, "session", res.optString("session"))
+                    TelegramVault.put(ctx, "phone_code_hash", null)
+                }
+                res.toString()
+            }
+            "telegramLogout" -> background(result) { PyBridge.telegramLogout(ctx).toString() }
             "openLink" -> {
                 // Only the project's own Telegram channel can be opened from the app.
                 val url = call.argument<String>("url").orEmpty()
