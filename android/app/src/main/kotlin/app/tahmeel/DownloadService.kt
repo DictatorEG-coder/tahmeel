@@ -149,21 +149,21 @@ class DownloadService : Service() {
         val files = res.getJSONArray("files").let { a -> List(a.length()) { File(a.getString(it)) } }
         val sizes = res.optJSONArray("file_sizes")
         val hashes = res.optJSONArray("sha256")
+        val needsMux = files.size >= 2 || (files.isNotEmpty() && Muxer.isMpegTs(files[0]))
         val valid = files.isNotEmpty() && files.all { it.isFile && it.length() > 0 } &&
             (sizes == null || (sizes.length() == files.size && files.indices.all { i ->
                 sizes.optLong(i, -1L) == files[i].length()
             })) &&
-            (hashes == null || (hashes.length() == files.size && files.indices.all { i ->
+            (hashes == null || (hashes.length() == files.size && (!needsMux || files.indices.all { i ->
                 val expected = hashes.optString(i)
                 expected.isNotBlank() && runCatching { sha256(files[i]) == expected }.getOrDefault(false)
-            }))
+            })))
         if (!valid) {
             files.forEach { it.delete() }
             store.finish(row.id, "failed", error = "integrity", detail = "downloaded file failed integrity verification")
             return
         }
         val audioOnly = res.optBoolean("audio_only")
-        val needsMux = files.size >= 2 || Muxer.isMpegTs(files[0])
         val source = if (needsMux) {
             val merged = File(outDir, if (audioOnly) "merged.m4a" else "merged.mp4")
             val t0 = System.currentTimeMillis()
@@ -185,7 +185,15 @@ class DownloadService : Service() {
         val rawTitle = res.optString("title").ifBlank { row.title }
         val title = if (rawTitle.endsWith(".$ext", ignoreCase = true)) rawTitle.dropLast(ext.length + 1) else rawTitle
         val name = safeName(title) + "." + ext
-        val uri = MediaSaver.save(this, source, name, mime)
+        val expectedFinalHash = if (!needsMux && hashes != null && hashes.length() == 1) {
+            hashes.optString(0).takeIf { it.isNotBlank() }
+        } else if (needsMux) sha256(source) else null
+        val uri = try {
+            MediaSaver.save(this, source, name, mime, expectedFinalHash)
+        } catch (_: MediaIntegrityException) {
+            store.finish(row.id, "failed", error = "integrity", detail = "saved file failed integrity verification")
+            return
+        }
         store.finish(row.id, "done", path = uri.toString(), mime = mime, title = res.optString("title"))
         store.setSize(row.id, source.length())
         val stats = getSharedPreferences("app", Context.MODE_PRIVATE)
