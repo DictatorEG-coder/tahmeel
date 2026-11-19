@@ -53,14 +53,17 @@ object PyBridge {
 
     fun info(ctx: Context, url: String): JSONObject {
         if (isTelegramUrl(url) && hasTelegramSession(ctx)) {
-            return JSONObject(
-                telegramModule(ctx).callAttr(
+            val telegramResult = runCatching {
+                JSONObject(telegramModule(ctx).callAttr(
                     "info_json", url,
                     TelegramVault.get(ctx, "api_id") ?: "",
                     TelegramVault.get(ctx, "api_hash") ?: "",
                     TelegramVault.get(ctx, "session") ?: ""
-                ).toString()
-            )
+                ).toString())
+            }.getOrNull()
+            if (telegramResult?.optBoolean("ok") == true) return telegramResult
+            // Public Telegram posts may still be downloadable through the public embed extractor
+            // if the optional MTProto session is expired or the account has not completed login.
         }
         return repairing(ctx) { JSONObject(engine(ctx).callAttr("info", url).toString()) }
     }
@@ -69,14 +72,20 @@ object PyBridge {
         ctx: Context, url: String, optionId: String, outDir: String, cb: ProgressCallback,
     ): JSONObject {
         if (isTelegramUrl(url) && hasTelegramSession(ctx)) {
-            return JSONObject(
-                telegramModule(ctx).callAttr(
+            val telegramResult = runCatching {
+                JSONObject(telegramModule(ctx).callAttr(
                     "download_json", url, optionId, outDir, cb,
                     TelegramVault.get(ctx, "api_id") ?: "",
                     TelegramVault.get(ctx, "api_hash") ?: "",
                     TelegramVault.get(ctx, "session") ?: ""
-                ).toString()
-            )
+                ).toString())
+            }.getOrNull()
+            if (telegramResult?.optBoolean("ok") == true ||
+                telegramResult?.optString("code") in listOf("canceled", "integrity")) {
+                return telegramResult
+            }
+            // Try the public embed extractor as a fallback; private posts still fail unless
+            // the connected account is allowed to view them.
         }
         return repairing(ctx) {
             JSONObject(engine(ctx).callAttr("download", url, optionId, outDir, cb).toString())
