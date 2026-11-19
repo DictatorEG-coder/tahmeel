@@ -91,6 +91,16 @@ def _is_facebook_redirect_url(url):
         return False
 
 
+def _facebook_result_filter(info, *, incomplete=False):
+    """Reject a share redirect if it resolves outside Facebook."""
+    from urllib.parse import urlsplit
+    target = info.get("webpage_url") or info.get("original_url") or ""
+    host = (urlsplit(target).hostname or "").lower()
+    if host == "facebook.com" or host.endswith(".facebook.com") or host == "fb.watch":
+        return None
+    return "Facebook share link redirected outside Facebook"
+
+
 def _check_allowed(url):
     low = url.lower()
     if any(h in low for h in _BLOCKED) or (_store and any(h in low for h in _STORE_BLOCKED)):
@@ -334,6 +344,10 @@ def _opts(extra=None, lg=None, allow_generic=False):
         # Arbitrary web pages are not a supported source, so an unknown link fails at once with "unsupported".
         "allowed_extractors": ["default", "generic"] if allow_generic else ["default", "-generic"],
     }
+    if allow_generic:
+        # Share wrappers may use the generic extractor for one redirect only; reject
+        # any final page that leaves Facebook's own domains.
+        opts["match_filter"] = _facebook_result_filter
     if _qjs_path:
         # YouTube's signature and n-parameter challenges are solved by yt-dlp-ejs running inside QuickJS.
         opts["js_runtimes"] = {"quickjs": {"path": _qjs_path}}
