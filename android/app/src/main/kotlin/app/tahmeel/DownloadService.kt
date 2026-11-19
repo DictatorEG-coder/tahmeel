@@ -162,7 +162,7 @@ class DownloadService : Service() {
             merged
         } else files[0]
         val ext = source.extension.lowercase()
-        val mime = mimeFor(ext).let { if (audioOnly && it.startsWith("video/")) it.replace("video/", "audio/") else it }
+        val mime = res.optString("mime").takeIf { it.isNotBlank() } ?: mimeFor(ext).let { if (audioOnly && it.startsWith("video/")) it.replace("video/", "audio/") else it }
         val name = safeName(res.optString("title").ifBlank { row.title }) + "." + ext
         val uri = MediaSaver.save(this, source, name, mime)
         store.finish(row.id, "done", path = uri.toString(), mime = mime, title = res.optString("title"))
