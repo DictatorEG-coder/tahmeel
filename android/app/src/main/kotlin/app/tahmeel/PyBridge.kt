@@ -120,22 +120,18 @@ object PyBridge {
 
     fun telegramLogout(ctx: Context): JSONObject {
         val session = TelegramVault.get(ctx, "session")
-        if (session.isNullOrBlank()) {
-            TelegramVault.clear(ctx)
-            return JSONObject().put("ok", true)
-        }
-        val result = runCatching {
+        val remoteRevoked = if (session.isNullOrBlank()) true else runCatching {
             JSONObject(telegramModule(ctx).callAttr(
                 "logout_json",
                 TelegramVault.get(ctx, "api_id") ?: "",
                 TelegramVault.get(ctx, "api_hash") ?: "",
                 session
-            ).toString())
-        }.getOrElse {
-            return JSONObject().put("ok", false).put("message", "Telegram could not be reached")
-        }
-        if (result.optBoolean("ok")) TelegramVault.clear(ctx)
-        return result
+            ).toString()).optBoolean("ok")
+        }.getOrDefault(false)
+        // Always remove local credentials, even offline. If Telegram could not be reached,
+        // the user can revoke the remaining remote session from Telegram's Active Sessions.
+        TelegramVault.clear(ctx)
+        return JSONObject().put("ok", true).put("remoteRevoked", remoteRevoked)
     }
 
     // A signed engine update older than these functions answers with an error instead of crashing the call.
