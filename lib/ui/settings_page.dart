@@ -29,6 +29,9 @@ class _SettingsPageState extends State<SettingsPage> {
   String? _newVersion;
   bool _store = false;
   bool _checking = false;
+  bool _telegramAuthorized = false;
+  bool _telegramBusy = false;
+  String _telegramName = '';
 
   static const _choices = ['best', '720', '480', '360'];
 
@@ -44,6 +47,7 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     _refreshStats();
+    _refreshTelegram();
     _api.appInfo().then((i) {
       if (mounted) {
         setState(() {
@@ -74,6 +78,163 @@ class _SettingsPageState extends State<SettingsPage> {
     final st = await _api.stats();
     if (mounted) setState(() => _stats = st);
   }
+
+  Future<void> _refreshTelegram() async {
+    try {
+      final status = await _api.telegramStatus();
+      if (!mounted) return;
+      setState(() {
+        _telegramAuthorized = status['authorized'] == true;
+        _telegramName = status['name'] as String? ?? '';
+      });
+    } catch (_) {
+      // A temporary network failure must not affect the rest of Settings.
+    }
+  }
+
+  Future<Map<String, String>?> _telegramCredentials() async {
+    final apiId = TextEditingController();
+    final apiHash = TextEditingController();
+    final phone = TextEditingController();
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(S.telegramConnect),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(S.telegramGetApi, style: const TextStyle(fontSize: 12)),
+              const SizedBox(height: 14),
+              TextField(controller: apiId, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: S.telegramApiId)),
+              const SizedBox(height: 8),
+              TextField(controller: apiHash, obscureText: true, decoration: InputDecoration(labelText: S.telegramApiHash)),
+              const SizedBox(height: 8),
+              TextField(controller: phone, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: S.telegramPhone)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(S.cancel)),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, {
+              'apiId': apiId.text.trim(), 'apiHash': apiHash.text.trim(), 'phone': phone.text.trim(),
+            }),
+            child: Text(S.telegramConnect),
+          ),
+        ],
+      ),
+    );
+    apiId.dispose();
+    apiHash.dispose();
+    phone.dispose();
+    return result;
+  }
+
+  Future<String?> _telegramPrompt(String title, String hint, {bool obscure = false, TextInputType? keyboardType}) async {
+    final controller = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          obscureText: obscure,
+          keyboardType: keyboardType,
+          decoration: InputDecoration(labelText: hint),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(S.cancel)),
+          TextButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: Text(S.close)),
+        ],
+      ),
+    );
+    controller.dispose();
+    return result;
+  }
+
+  Future<void> _connectTelegram() async {
+    if (_telegramBusy) return;
+    final credentials = await _telegramCredentials();
+    if (credentials == null || !mounted) return;
+    setState(() => _telegramBusy = true);
+    try {
+      final sent = await _api.telegramSendCode(
+        credentials['apiId']!, credentials['apiHash']!, credentials['phone']!,
+      );
+      if (sent['ok'] != true) {
+        _toast(S.telegramLoginFailed);
+        return;
+      }
+      _toast(S.telegramCodeSent);
+      final code = await _telegramPrompt(S.telegramConnect, S.telegramCode, keyboardType: TextInputType.number);
+      if (code == null || code.isEmpty || !mounted) return;
+      var verified = await _api.telegramVerifyCode(code);
+      if (verified['code'] == 'password_required') {
+        final password = await _telegramPrompt(S.telegramPassword, S.telegramPassword, obscure: true);
+        if (password == null || password.isEmpty || !mounted) return;
+        verified = await _api.telegramVerifyPassword(password);
+      }
+      if (verified['ok'] == true) {
+        await _refreshTelegram();
+        if (mounted) _toast(S.telegramLoginSuccess);
+      } else {
+        _toast(S.telegramLoginFailed);
+      }
+    } catch (_) {
+      if (mounted) _toast(S.telegramLoginFailed);
+    } finally {
+      if (mounted) setState(() => _telegramBusy = false);
+    }
+  }
+
+  Future<void> _disconnectTelegram() async {
+    if (_telegramBusy) return;
+    setState(() => _telegramBusy = true);
+    try {
+      await _api.telegramLogout();
+      if (mounted) {
+        setState(() { _telegramAuthorized = false; _telegramName = ''; });
+        _toast(S.telegramDisconnected);
+      }
+    } catch (_) {
+      if (mounted) _toast(S.telegramLoginFailed);
+    } finally {
+      if (mounted) setState(() => _telegramBusy = false);
+    }
+  }
+
+  Widget _telegramCard(NzPalette p) => SurfaceCard(
+    padding: const EdgeInsets.all(14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(S.telegramDescription, style: TextStyle(color: p.mute, fontSize: 12.5, height: 1.5)),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _telegramAuthorized
+                    ? '${S.telegramConnected}${_telegramName.isEmpty ? '' : ' · $_telegramName'}'
+                    : S.telegramConnect,
+                style: TextStyle(color: p.text, fontWeight: FontWeight.w600),
+              ),
+            ),
+            if (_telegramBusy)
+              const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+            else
+              TextButton(
+                onPressed: _telegramAuthorized ? _disconnectTelegram : _connectTelegram,
+                child: Text(_telegramAuthorized ? S.telegramDisconnect : S.telegramConnect),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
 
   Future<void> _pickLocation() async {
     final label = await _api.pickFolder();
@@ -278,6 +439,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     ],
                   ),
                 ),
+                _section(p, S.sectionTelegram),
+                _telegramCard(p),
                 _section(p, S.sectionStats),
                 _statsCard(p),
                 _section(p, S.sectionAbout),
