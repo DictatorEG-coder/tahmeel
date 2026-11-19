@@ -194,10 +194,10 @@ class _SettingsPageState extends State<SettingsPage> {
     if (_telegramBusy) return;
     setState(() => _telegramBusy = true);
     try {
-      await _api.telegramLogout();
+      final result = await _api.telegramLogout();
       if (mounted) {
         setState(() { _telegramAuthorized = false; _telegramName = ''; });
-        _toast(S.telegramDisconnected);
+        _toast(result['remoteRevoked'] == true ? S.telegramDisconnected : S.telegramRemoteNotRevoked);
       }
     } catch (_) {
       if (mounted) _toast(S.telegramLoginFailed);
