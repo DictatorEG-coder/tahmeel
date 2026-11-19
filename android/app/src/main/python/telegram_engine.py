@@ -109,12 +109,15 @@ async def info(url, api_id, api_hash, session):
         for message in messages:
             item_url = f"https://t.me/{username}/{message.id}" if username else f"https://t.me/c/{channel_id}/{message.id}"
             items.append({"url": item_url, "title": _title(message), "duration": getattr(getattr(message, "file", None), "duration", None), "thumbnail": None})
+        all_audio = all(
+            (getattr(getattr(message, "file", None), "mime_type", None) or "").startswith("audio/")
+            for message in messages
+        )
         return {
             "ok": True, "type": "playlist", "title": getattr(entity, "title", None) or getattr(entity, "username", None) or "Telegram",
             "site": "Telegram", "thumbnail": None, "items": items,
             "options": [
-                {"id": "best", "kind": "video", "quality": 0, "label": "Original", "size": None},
-                {"id": "audio", "kind": "audio", "quality": 0, "label": "Audio", "size": None},
+                {"id": "best", "kind": "audio" if all_audio else "video", "quality": 0, "label": "Original", "size": None},
             ],
         }
     finally:
