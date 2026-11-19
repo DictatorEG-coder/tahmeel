@@ -11,11 +11,7 @@ All notable changes are listed here. The format follows
 - Facebook share/Reel short-link redirect handling, with generic extraction enabled only for exact Facebook share and fb.watch URL forms
 - Optional Telegram MTProto login and on-device downloads for public/private channel posts accessible to the connected account; session material is encrypted with Android Keystore
 
-### Added
-
 - Settings: number of simultaneous downloads (1 to 4, default 2)
-
-### Added
 
 - Tools tab: SRT subtitles (only the languages the link really offers), trim without re-encoding (or exact with re-encoding), compress with three levels, convert to MP4, and audio extraction to M4A. The original file is never changed
 - New launcher icon with adaptive and monochrome layers
