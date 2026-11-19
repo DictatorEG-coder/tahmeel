@@ -110,12 +110,18 @@ object PyBridge {
 
     fun telegramStatus(ctx: Context): JSONObject {
         val session = TelegramVault.get(ctx, "session") ?: return JSONObject().put("ok", true).put("authorized", false)
-        return JSONObject(telegramModule(ctx).callAttr(
-            "status_json",
-            TelegramVault.get(ctx, "api_id") ?: "",
-            TelegramVault.get(ctx, "api_hash") ?: "",
-            session
-        ).toString())
+        val result = runCatching {
+            JSONObject(telegramModule(ctx).callAttr(
+                "status_json",
+                TelegramVault.get(ctx, "api_id") ?: "",
+                TelegramVault.get(ctx, "api_hash") ?: "",
+                session
+            ).toString())
+        }.getOrNull()
+        // Preserve the local disconnect control when Telegram is temporarily offline.
+        return if (result == null || !result.optBoolean("ok")) {
+            JSONObject().put("ok", true).put("authorized", true).put("name", "Telegram").put("unverified", true)
+        } else result
     }
 
     fun telegramLogout(ctx: Context): JSONObject {
