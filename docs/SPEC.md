@@ -66,7 +66,7 @@ is no server, account or tracking.
 
 - Public Telegram post links use yt-dlp's Telegram embed extractor when the post exposes downloadable media.
 - Optional account connection uses Telegram's MTProto API on the phone. The user supplies their own API ID/hash and signs in with Telegram's code and optional two-step verification password.
-- API credentials, phone number and the MTProto StringSession are encrypted at rest with an Android Keystore AES-GCM key. They are removed when the user disconnects.
+- API credentials, phone number and the MTProto StringSession are encrypted at rest with an Android Keystore AES-GCM key. Disconnect always removes local secrets and attempts Telegram remote logout; if offline, the user may need to revoke the session from Telegram's Active Sessions.
 - A signed-in account can resolve public channel links into a list of recent media posts and private `t.me/c/` links only when that account is already a member. Invite links are never joined automatically. No paid access, membership, or privacy restriction is bypassed.
 - Telegram media is downloaded directly from Telegram to the app's temporary folder on the device, then saved through the existing MediaStore pipeline.
 
