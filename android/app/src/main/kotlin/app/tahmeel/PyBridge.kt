@@ -83,7 +83,8 @@ object PyBridge {
             if (telegramResult != null && (
                 telegramResult.optBoolean("ok") ||
                     telegramResult.optString("code") == "canceled" ||
-                    telegramResult.optString("code") == "integrity"
+                    telegramResult.optString("code") == "integrity" ||
+                    telegramResult.optString("code") == "network"
             )) {
                 return telegramResult
             }
