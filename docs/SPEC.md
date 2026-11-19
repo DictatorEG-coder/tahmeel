@@ -62,6 +62,14 @@ is no server, account or tracking.
 - If extraction fails because a site changed, the downloader updates itself
   once and retries
 
+## Telegram access
+
+- Public Telegram post links use yt-dlp's Telegram embed extractor when the post exposes downloadable media.
+- Optional account connection uses Telegram's MTProto API on the phone. The user supplies their own API ID/hash and signs in with Telegram's code and optional two-step verification password.
+- API credentials, phone number and the MTProto StringSession are encrypted at rest with an Android Keystore AES-GCM key. They are removed when the user disconnects.
+- A signed-in account can resolve public channel links into a list of recent media posts and private `t.me/c/` links only when that account is already a member. Invite links are never joined automatically. No paid access, membership, or privacy restriction is bypassed.
+- Telegram media is downloaded directly from Telegram to the app's temporary folder on the device, then saved through the existing MediaStore pipeline.
+
 ## Tools
 
 A tab with five tools. None of them touches the original file; results are saved
@@ -140,4 +148,4 @@ small capitals; names, links and numbers are not changed.
 
 ## Out of scope
 
-Logging in or cookies, MP3 and other audio formats, WebM/MKV output, speech to text (see DECISIONS.md), iOS.
+Browser cookies and sign-in to non-Telegram sites, MP3 and other audio formats, WebM/MKV conversion, speech to text (see DECISIONS.md), iOS.
