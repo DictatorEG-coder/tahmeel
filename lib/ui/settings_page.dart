@@ -230,7 +230,13 @@ class _SettingsPageState extends State<SettingsPage> {
               const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
             else
               TextButton(
-                onPressed: _telegramAuthorized ? _disconnectTelegram : _connectTelegram,
+                onPressed: () {
+                  if (_telegramAuthorized) {
+                    _disconnectTelegram();
+                  } else {
+                    _connectTelegram();
+                  }
+                },
                 child: Text(_telegramAuthorized ? S.telegramDisconnect : S.telegramConnect),
               ),
           ],
