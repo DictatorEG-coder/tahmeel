@@ -80,8 +80,11 @@ object PyBridge {
                     TelegramVault.get(ctx, "session") ?: ""
                 ).toString())
             }.getOrNull()
-            if (telegramResult?.optBoolean("ok") == true ||
-                telegramResult?.optString("code") in listOf("canceled", "integrity")) {
+            if (telegramResult != null && (
+                telegramResult.optBoolean("ok") ||
+                    telegramResult.optString("code") == "canceled" ||
+                    telegramResult.optString("code") == "integrity"
+            )) {
                 return telegramResult
             }
             // Try the public embed extractor as a fallback; private posts still fail unless
