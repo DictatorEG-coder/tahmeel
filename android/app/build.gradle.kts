@@ -78,7 +78,7 @@ chaquopy {
             // Pinned and without dependency resolution: curl_cffi declares cffi>=2.0, but only cffi 1.17.1 has an
             // Android wheel, and the pair works together (verified with an impersonated request on a desktop build).
             options("--no-deps")
-            install("yt-dlp==2026.10.21")
+            install("yt-dlp==2026.10.26")
             install("yt-dlp-ejs==0.8.0")
             install("curl-cffi==0.16.4b1")
             install("cffi==1.17.1")
