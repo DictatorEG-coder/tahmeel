@@ -132,7 +132,8 @@ class EngineApi {
       jsonDecode((await _channel.invokeMethod<String>('telegramVerifyPassword', {'password': password}))!)
           as Map<String, dynamic>;
 
-  Future<void> telegramLogout() => _channel.invokeMethod('telegramLogout');
+  Future<Map<String, dynamic>> telegramLogout() async =>
+      jsonDecode((await _channel.invokeMethod<String>('telegramLogout'))!) as Map<String, dynamic>;
 
   Future<void> askNotifications() => _channel.invokeMethod('askNotifications');
 }
