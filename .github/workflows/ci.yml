@@ -16,6 +16,7 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: dart format lib test
+      - run: nl -ba lib/ui/settings_page.dart | sed -n '210,230p'
       - run: flutter analyze
       - run: flutter test
 
