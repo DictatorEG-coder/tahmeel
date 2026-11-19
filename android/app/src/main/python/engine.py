@@ -592,6 +592,9 @@ def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
             path = item.get("filepath")
             if not path:
                 continue
+            root = os.path.realpath(out_dir) + os.sep
+            if not os.path.realpath(path).startswith(root):
+                raise EngineError("integrity", "download output escaped its task directory")
             if not os.path.isfile(path):
                 raise EngineError("integrity", "one or more downloaded files are missing")
             actual_size = os.path.getsize(path)
