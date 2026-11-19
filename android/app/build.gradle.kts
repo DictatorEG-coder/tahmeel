@@ -78,13 +78,18 @@ chaquopy {
             // Pinned and without dependency resolution: curl_cffi declares cffi>=2.0, but only cffi 1.17.1 has an
             // Android wheel, and the pair works together (verified with an impersonated request on a desktop build).
             options("--no-deps")
-            install("yt-dlp==2026.10.21")
+            install("yt-dlp==2026.10.26")
             install("yt-dlp-ejs==0.8.0")
             install("curl-cffi==0.16.4b1")
             install("cffi==1.17.1")
             install("pycparser")
             install("certifi")
             install("pycryptodomex==3.21.0")
+            // Telethon is pure Python; its MTProto session and media transfers run on the device.
+            install("Telethon==1.46.0")
+            install("pyaes-whl==1.6.1")
+            install("rsa==4.9.1")
+            install("pyasn1==0.6.5")
         }
     }
 }

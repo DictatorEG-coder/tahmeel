@@ -4,6 +4,7 @@ Every public function returns a JSON string and never raises, so the Kotlin side
 to parse one shape: {"ok": true, ...} or {"ok": false, "code": ..., "message": ...}.
 """
 import hashlib
+import ipaddress
 import html
 import importlib
 import json
@@ -15,10 +16,11 @@ import threading
 import time
 import traceback
 import urllib.request
+from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor
 
 # Bumped whenever engine.py changes; signed engine updates only apply when newer than this.
-ENGINE_VERSION = "1.4.0"
+ENGINE_VERSION = "1.5.0"
 
 _RELEASES = "https://github.com/yt-dlp/yt-dlp/releases"
 _API_LATEST = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
@@ -70,9 +72,79 @@ def _updated_path():
     return os.path.join(_data_dir, "ytdlp", "yt-dlp") if _data_dir else None
 
 
+def _is_facebook_redirect_url(url):
+    """Allow yt-dlp's generic redirect extractor only for Facebook share/short links.
+
+    Generic extraction stays disabled for arbitrary user URLs. Facebook share URLs are
+    redirect wrappers; the Facebook extractor handles the canonical Reel/video URL.
+    """
+    try:
+        from urllib.parse import urlsplit
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").lower()
+        if host == "fb.watch":
+            return parsed.scheme in ("http", "https")
+        return (
+            host in ("facebook.com", "www.facebook.com", "m.facebook.com")
+            and parsed.scheme in ("http", "https")
+            and re.match(r"^/share/(?:r|v)/", parsed.path, re.I) is not None
+        )
+    except (TypeError, ValueError):
+        return False
+
+
+def _facebook_result_filter(info, *, incomplete=False):
+    """Reject a share redirect if its final page resolves outside Facebook."""
+    if incomplete:
+        return None
+    try:
+        target = info.get("webpage_url") or info.get("original_url") or ""
+        host = (urlsplit(target).hostname or "").lower()
+    except (TypeError, ValueError):
+        host = ""
+    if host == "facebook.com" or host.endswith(".facebook.com") or host == "fb.watch":
+        return None
+    return "Facebook share link redirected outside Facebook"
+
+
 def _check_allowed(url):
-    low = url.lower()
-    if any(h in low for h in _BLOCKED) or (_store and any(h in low for h in _STORE_BLOCKED)):
+    """Validate pasted web links before handing them to an extractor."""
+    if not isinstance(url, str) or not url or len(url) > 8192:
+        raise EngineError("unsupported", "invalid link")
+    if any(ord(char) < 32 or ord(char) == 127 for char in url):
+        raise EngineError("unsupported", "invalid link")
+    try:
+        parsed = urlsplit(url)
+        scheme = parsed.scheme.lower()
+        host = (parsed.hostname or "").lower().rstrip(".")
+        # Accessing .port also validates malformed port values.
+        parsed.port
+    except ValueError:
+        raise EngineError("unsupported", "invalid link")
+    if scheme not in ("http", "https") or not host or parsed.username or parsed.password:
+        raise EngineError("unsupported", "only public HTTP/HTTPS links are accepted")
+    try:
+        host = host.encode("idna").decode("ascii")
+    except UnicodeError:
+        raise EngineError("unsupported", "invalid link host")
+    if (not re.fullmatch(r"[a-z0-9.-]+", host) or ".." in host or "." not in host
+            or host.startswith(".") or host.endswith(".")):
+        raise EngineError("unsupported", "invalid link host")
+    if host == "localhost" or host.endswith((".localhost", ".local", ".lan", ".internal", ".home")):
+        raise EngineError("unsupported", "local network addresses are not supported")
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        address = None
+    if address is not None and not address.is_global:
+        raise EngineError("unsupported", "private or reserved IP addresses are not supported")
+
+    def matches_domain(domain):
+        return host == domain or host.endswith("." + domain)
+
+    if any(matches_domain(domain) for domain in _BLOCKED if domain != "ytsearch"):
+        raise EngineError("unsupported", "site not available in this build")
+    if _store and any(matches_domain(domain) for domain in _STORE_BLOCKED):
         raise EngineError("unsupported", "site not available in this build")
 
 
@@ -296,7 +368,7 @@ def _selector(option_id, formats):
     return "+".join(ids) + "/b"
 
 
-def _opts(extra=None, lg=None):
+def _opts(extra=None, lg=None, allow_generic=False):
     opts = {
         "quiet": True,
         "no_warnings": True,
@@ -311,8 +383,12 @@ def _opts(extra=None, lg=None):
         "nopart": False,
         "noprogress": True,
         # Arbitrary web pages are not a supported source, so an unknown link fails at once with "unsupported".
-        "allowed_extractors": ["default", "-generic"],
+        "allowed_extractors": ["default", "generic"] if allow_generic else ["default", "-generic"],
     }
+    if allow_generic:
+        # Share wrappers may use the generic extractor for one redirect only; reject
+        # any final page that leaves Facebook's own domains.
+        opts["match_filter"] = _facebook_result_filter
     if _qjs_path:
         # YouTube's signature and n-parameter challenges are solved by yt-dlp-ejs running inside QuickJS.
         opts["js_runtimes"] = {"quickjs": {"path": _qjs_path}}
@@ -377,7 +453,7 @@ def info(url, lg):
     extra = {"skip_download": True, "extract_flat": "in_playlist"}
     if item:
         extra.update({"noplaylist": False, "playlist_items": item})
-    with yt_dlp.YoutubeDL(_opts(extra, lg)) as ydl:
+    with yt_dlp.YoutubeDL(_opts(extra, lg, allow_generic=_is_facebook_redirect_url(base))) as ydl:
         data = ydl.extract_info(base, download=False)
     if not item and data.get("_type") != "playlist" and data.get("formats"):
         _cache_put(base, None, data)
@@ -432,7 +508,7 @@ def download(url, option_id, out_dir, progress_cb, lg):
         try:
             data = None if item else _cache_get(base, client)
             if data is None:
-                with yt_dlp.YoutubeDL(_opts({"skip_download": True, **extra}, lg)) as probe:
+                with yt_dlp.YoutubeDL(_opts({"skip_download": True, **extra}, lg, allow_generic=_is_facebook_redirect_url(base))) as probe:
                     data = _single(probe.extract_info(base, download=False))
                 if not item:
                     _cache_put(base, client, data)
@@ -447,6 +523,14 @@ def download(url, option_id, out_dir, progress_cb, lg):
                 raise
             last = e
     raise last
+
+
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
@@ -499,8 +583,27 @@ def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
         }, lg)
         with yt_dlp.YoutubeDL(opts) as ydl:
             result = ydl.process_ie_result(dict(data), download=True)
-        got = [d["filepath"] for d in (result.get("requested_downloads") or [])
-               if d.get("filepath") and os.path.isfile(d["filepath"])]
+        got = []
+        requested = result.get("requested_downloads") or (
+            [{"filepath": result.get("filepath"), "filesize": result.get("filesize")}]
+            if result.get("filepath") else []
+        )
+        for item in requested:
+            path = item.get("filepath")
+            if not path:
+                continue
+            root = os.path.realpath(out_dir) + os.sep
+            if not os.path.realpath(path).startswith(root):
+                raise EngineError("integrity", "download output escaped its task directory")
+            if not os.path.isfile(path):
+                raise EngineError("integrity", "one or more downloaded files are missing")
+            actual_size = os.path.getsize(path)
+            expected_size = item.get("filesize")
+            if actual_size <= 0 or (expected_size and actual_size < expected_size):
+                raise EngineError("integrity", "downloaded file is empty or incomplete")
+            got.append(path)
+        if not got:
+            raise EngineError("integrity", "no complete output files were produced")
         lg.add("phase", f"stream {fmt} files={[(os.path.basename(f), os.path.getsize(f)) for f in got]}")
         return got
 
@@ -523,6 +626,8 @@ def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
     return {
         "ok": True,
         "files": files,
+        "file_sizes": [os.path.getsize(path) for path in files],
+        "sha256": [_sha256_file(path) for path in files],
         "title": data.get("title") or "",
         "audio_only": option_id == "audio" or not any(f.get("vcodec") not in (None, "none") for f in picks if f)
         and all(_is_audio(f) for f in picks if f) and any(picks),

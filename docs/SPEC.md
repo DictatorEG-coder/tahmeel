@@ -62,6 +62,20 @@ is no server, account or tracking.
 - If extraction fails because a site changed, the downloader updates itself
   once and retries
 
+## Link and file safety
+
+- Only HTTP/HTTPS links with a valid public host are accepted. Credentials embedded in URLs, localhost/local hostnames, private/reserved IP literals, and blocked sources are rejected before extraction.
+- The generic yt-dlp extractor remains disabled except for Facebook share/short-link wrappers; a result is accepted only when its final page remains on Facebook.
+- Downloaded outputs must be non-empty and match known exact sizes. The engine calculates SHA-256 digests, which are checked again during the final copy into the chosen save location.
+
+## Telegram access
+
+- Public Telegram post links use yt-dlp's Telegram embed extractor when the post exposes downloadable media.
+- Optional account connection uses Telegram's MTProto API on the phone. The user supplies their own API ID/hash and signs in with Telegram's code and optional two-step verification password.
+- API credentials, phone number and the MTProto StringSession are encrypted at rest with an Android Keystore AES-GCM key. Disconnect always removes local secrets and attempts Telegram remote logout; if offline, the user may need to revoke the session from Telegram's Active Sessions.
+- A signed-in account can resolve public channel links into a list of recent media posts and private `t.me/c/` links only when that account is already a member. Invite links are never joined automatically. No paid access, membership, or privacy restriction is bypassed.
+- Telegram media is downloaded directly from Telegram to the app's temporary folder on the device, then saved through the existing MediaStore pipeline.
+
 ## Tools
 
 A tab with five tools. None of them touches the original file; results are saved
@@ -140,4 +154,4 @@ small capitals; names, links and numbers are not changed.
 
 ## Out of scope
 
-Logging in or cookies, MP3 and other audio formats, WebM/MKV output, speech to text (see DECISIONS.md), iOS.
+Browser cookies and sign-in to non-Telegram sites, MP3 and other audio formats, WebM/MKV conversion, speech to text (see DECISIONS.md), iOS.

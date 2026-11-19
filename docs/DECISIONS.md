@@ -121,3 +121,12 @@ flipped by the user.
 ## Speech to text is not in this version
 
 **Context.** The plan was an on-device Whisper model. **Decision.** Not shipped. **Why.** It needs whisper.cpp compiled with the NDK, audio decoded to 16 kHz PCM, and a model of roughly 75 MB (tiny) to 466 MB (small) downloaded after the user agrees; Arabic is poor below the small model. That could not be built or tried here, and a button that fails on real phones is worse than none. **Next step.** whisper.cpp added as a pinned submodule built by the Android workflow, model download with size and free-RAM check, tested on a real phone first.
+
+
+## Facebook share and short links
+
+**Context.** Facebook `/share/r/`, `/share/v/` and `fb.watch` URLs are redirect wrappers. The generic extractor is otherwise disabled so arbitrary webpages are not treated as download sources.
+
+**Decision.** Enable yt-dlp's generic redirect handling only for these exact Facebook URL forms. Keep it disabled for all other URLs. After the redirect, the normal Facebook extractor remains responsible for media extraction.
+
+**Why.** This supports Facebook's short share links without broadening the app to arbitrary websites or adding a proxy/server.

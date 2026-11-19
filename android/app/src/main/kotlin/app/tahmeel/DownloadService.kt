@@ -126,9 +126,12 @@ class DownloadService : Service() {
             when {
                 flag.get() || res.optString("code") == "canceled" ->
                     store.finish(row.id, if (timedOut.get()) "failed" else "canceled", error = if (timedOut.get()) "timeout" else null)
-                !res.optBoolean("ok") -> store.finish(
-                    row.id, "failed", error = res.optString("code", "unknown"), detail = scrub(res.optString("message"))
-                )
+                !res.optBoolean("ok") -> {
+                    if (res.optString("code") == "integrity") outDir.deleteRecursively()
+                    store.finish(
+                        row.id, "failed", error = res.optString("code", "unknown"), detail = scrub(res.optString("message"))
+                    )
+                }
                 else -> finalize(row, res, outDir)
             }
         } catch (e: Throwable) {
@@ -147,8 +150,27 @@ class DownloadService : Service() {
 
     private fun finalize(row: Row, res: JSONObject, outDir: File) {
         val files = res.getJSONArray("files").let { a -> List(a.length()) { File(a.getString(it)) } }
+        val sizes = res.optJSONArray("file_sizes")
+        val hashes = res.optJSONArray("sha256")
+        val rootPath = outDir.canonicalFile.path + File.separator
+        val pathsSafe = files.all { file ->
+            runCatching { file.canonicalFile.path.startsWith(rootPath) }.getOrDefault(false)
+        }
+        val needsMux = files.size >= 2 || (files.isNotEmpty() && Muxer.isMpegTs(files[0]))
+        val valid = pathsSafe && files.isNotEmpty() && files.all { it.isFile && it.length() > 0 } &&
+            (sizes == null || (sizes.length() == files.size && files.indices.all { i ->
+                sizes.optLong(i, -1L) == files[i].length()
+            })) &&
+            (hashes == null || (hashes.length() == files.size && (!needsMux || files.indices.all { i ->
+                val expected = hashes.optString(i)
+                expected.isNotBlank() && runCatching { sha256(files[i]) == expected }.getOrDefault(false)
+            })))
+        if (!valid) {
+            files.filter { runCatching { it.canonicalFile.path.startsWith(rootPath) }.getOrDefault(false) }.forEach { it.delete() }
+            store.finish(row.id, "failed", error = "integrity", detail = "downloaded file failed integrity verification")
+            return
+        }
         val audioOnly = res.optBoolean("audio_only")
-        val needsMux = files.size >= 2 || Muxer.isMpegTs(files[0])
         val source = if (needsMux) {
             val merged = File(outDir, if (audioOnly) "merged.m4a" else "merged.mp4")
             val t0 = System.currentTimeMillis()
@@ -161,10 +183,26 @@ class DownloadService : Service() {
             }
             merged
         } else files[0]
+        if (!source.isFile || source.length() <= 0) {
+            store.finish(row.id, "failed", error = "integrity", detail = "saved output is empty")
+            return
+        }
         val ext = source.extension.lowercase()
-        val mime = mimeFor(ext).let { if (audioOnly && it.startsWith("video/")) it.replace("video/", "audio/") else it }
-        val name = safeName(res.optString("title").ifBlank { row.title }) + "." + ext
-        val uri = MediaSaver.save(this, source, name, mime)
+        val mime = res.optString("mime").takeIf { it.isNotBlank() } ?: mimeFor(ext).let { if (audioOnly && it.startsWith("video/")) it.replace("video/", "audio/") else it }
+        val rawTitle = res.optString("title").ifBlank { row.title }
+        val title = if (rawTitle.endsWith(".$ext", ignoreCase = true)) rawTitle.dropLast(ext.length + 1) else rawTitle
+        val name = safeName(title) + "." + ext
+        val expectedFinalHash = if (!needsMux && hashes != null && hashes.length() == 1) {
+            hashes.optString(0).takeIf { it.isNotBlank() }
+        } else if (needsMux) sha256(source) else null
+        val uri = try {
+            MediaSaver.save(this, source, name, mime, expectedFinalHash)
+        } catch (_: MediaIntegrityException) {
+            files.forEach { it.delete() }
+            source.delete()
+            store.finish(row.id, "failed", error = "integrity", detail = "saved file failed integrity verification")
+            return
+        }
         store.finish(row.id, "done", path = uri.toString(), mime = mime, title = res.optString("title"))
         store.setSize(row.id, source.length())
         val stats = getSharedPreferences("app", Context.MODE_PRIVATE)
@@ -220,6 +258,19 @@ class DownloadService : Service() {
     // Failure details stay on the phone, but links and file paths in them are removed anyway.
     private fun scrub(text: String): String =
         text.replace(Regex("https?://\\S+"), "<link>").replace(Regex("/(?:data|storage|sdcard)/\\S+"), "<path>").take(300)
+
+    private fun sha256(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
 
     private fun mimeFor(ext: String) = when (ext) {
         "mp4", "m4v" -> "video/mp4"

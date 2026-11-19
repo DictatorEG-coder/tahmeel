@@ -8,7 +8,7 @@ Tahmeel has three layers that run inside the app:
 |---|---|---|
 | Interface | Dart (Flutter) | Screens, the share sheet, settings |
 | Platform | Kotlin | Download service, SQLite, saving to the gallery, remuxing, updates |
-| Engine | Python (Chaquopy) | Reads links and downloads streams with yt-dlp |
+| Engine | Python (Chaquopy) | Reads links and downloads streams with yt-dlp; optional Telegram MTProto transfers |
 
 ## From a shared link to a saved file
 
@@ -22,6 +22,10 @@ Tahmeel has three layers that run inside the app:
    Android's `MediaMuxer` combines them into MP4 without re-encoding; HLS
    downloads, which arrive as MPEG-TS, are rewritten into MP4 the same way
 5. The file is saved through MediaStore, so no storage permission is needed
+
+## Telegram account access
+
+For Telegram, the optional MTProto client runs on the phone. The user enters their own API ID/hash and completes Telegram's code and optional two-step verification. The resulting StringSession is encrypted with an Android Keystore AES-GCM key; it is never sent to Tahmeel servers. The account is used only for media the user can already access.
 
 ## Sites that resist downloaders
 

@@ -12,6 +12,10 @@ Tahmeel ships with the following components. Each keeps its own license.
 | [pycparser](https://github.com/eliben/pycparser) | Dependency of cffi | BSD-3-Clause |
 | [certifi](https://github.com/certifi/python-certifi) | CA certificates | MPL-2.0 |
 | [PyCryptodome](https://github.com/Legrandin/pycryptodome) | Encrypted HLS and update signatures | BSD-2-Clause and public domain |
+| [Telethon](https://github.com/LonamiWebs/Telethon) | Optional local Telegram MTProto connection and media downloads | MIT |
+| [pyaes](https://github.com/ricmoo/pyaes), packaged as [pyaes-whl](https://pypi.org/project/pyaes-whl/) | Telethon AES implementation | MIT |
+| [rsa](https://github.com/sybrenstuvel/python-rsa) | Telethon RSA implementation | Apache-2.0 |
+| [pyasn1](https://github.com/pyasn1/pyasn1) | RSA dependency | BSD-2-Clause |
 | [Chaquopy](https://github.com/chaquo/chaquopy) | Python runtime for Android | MIT |
 | [AndroidX Media3](https://github.com/androidx/media) (Transformer, effect, common) | Trim, compress, convert and extract audio | Apache-2.0 |
 | [Flutter](https://github.com/flutter/flutter) | User interface | BSD-3-Clause |

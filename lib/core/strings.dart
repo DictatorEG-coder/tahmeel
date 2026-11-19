@@ -38,6 +38,22 @@ class S {
   static const resetLocation = 'استعادة الافتراضي';
   static const locationChanged = 'تم تغيير مكان الحفظ';
   static const sectionDownloads = 'التحميل';
+  static const sectionTelegram = 'تيليجرام';
+  static const telegramDescription = 'اربط حسابك لتنزيل منشورات القنوات والملفات الخاصة التي تستطيع الوصول إليها. تبقى جلسة الدخول مشفّرة على هذا الهاتف.';
+  static const telegramConnect = 'ربط حساب تيليجرام';
+  static const telegramConnected = 'حساب تيليجرام متصل';
+  static const telegramDisconnect = 'فصل الحساب';
+  static const telegramApiId = 'API ID';
+  static const telegramApiHash = 'API Hash';
+  static const telegramPhone = 'رقم الهاتف مع مفتاح الدولة';
+  static const telegramCode = 'رمز تسجيل الدخول';
+  static const telegramPassword = 'كلمة مرور التحقق بخطوتين';
+  static const telegramGetApi = 'احصل على API ID وAPI Hash من my.telegram.org/apps';
+  static const telegramCodeSent = 'أُرسل رمز الدخول إلى تيليجرام';
+  static const telegramLoginFailed = 'تعذّر تسجيل الدخول إلى تيليجرام';
+  static const telegramLoginSuccess = 'تم ربط حساب تيليجرام على هذا الهاتف';
+  static const telegramDisconnected = 'تم حذف جلسة تيليجرام من هذا الهاتف';
+  static const telegramRemoteNotRevoked = 'تعذّر إبطال الجلسة لدى تيليجرام؛ ألغِها من الأجهزة النشطة عند اتصالك بالإنترنت';
   static const sectionStats = 'الإحصائيات';
   static const tempCleanup = 'مسح الملفات المؤقتة بعد';
   static const tempCleanupValue = '24 ساعة';
@@ -74,7 +90,7 @@ class S {
   static String versionLabel(String v) => 'الإصدار $v';
   static const sectionAbout = 'عن التطبيق';
   static const aboutPrivacy =
-      'لا يجمع «تحميل» أي بيانات عنك ولا يرسلها إلى أي جهة. تبقى الروابط والتحميلات على هاتفك فقط.';
+      'لا يرسل «تحميل» بيانات إلى مطوّره. جلسة تيليجرام الاختيارية مشفّرة على الهاتف، والروابط والتحميلات تبقى محلية.';
   static const aboutRights = 'حمّل المحتوى الذي تملك حق تحميله فقط، والمسؤولية على المستخدم.';
   static const noLinkFound = 'لا يوجد رابط في هذا النص';
   static const openFailed = 'تعذّر فتح الملف';
@@ -137,6 +153,7 @@ class S {
     'network' => 'لا يوجد اتصال بالإنترنت، حاول مجددًا',
     'extractor' => 'غيّر الموقع طريقته، حاول بعد قليل',
     'merge' => 'فشل دمج الصوت مع الفيديو',
+    'integrity' => 'الملف غير مكتمل أو تعذّر التحقق من سلامته',
     'save' => 'تعذّر حفظ الفيديو في المعرض',
     'timeout' => 'توقف التحميل لانتهاء الوقت، حاول مجددًا',
     'interrupted' => 'انقطع التحميل',
