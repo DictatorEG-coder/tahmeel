@@ -207,23 +207,25 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  Widget _telegramCard(NzPalette p) => SurfaceCard(
-    padding: const EdgeInsets.all(14),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(S.telegramDescription, style: TextStyle(color: p.mute, fontSize: 12.5, height: 1.5)),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                _telegramAuthorized
-                    ? '${S.telegramConnected}${_telegramName.isEmpty ? '' : ' · $_telegramName'}'
-                    : S.telegramConnect,
-                style: TextStyle(color: p.text, fontWeight: FontWeight.w600),
+  Widget _telegramCard(NzPalette p) {
+    final statusText = _telegramAuthorized
+        ? (_telegramName.isEmpty ? S.telegramConnected : '${S.telegramConnected} · $_telegramName')
+        : S.telegramConnect;
+    return SurfaceCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(S.telegramDescription, style: TextStyle(color: p.mute, fontSize: 12.5, height: 1.5)),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  statusText,
+                  style: TextStyle(color: p.text, fontWeight: FontWeight.w600),
+                ),
               ),
-            ),
             if (_telegramBusy)
               const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
             else
@@ -232,10 +234,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: Text(_telegramAuthorized ? S.telegramDisconnect : S.telegramConnect),
               ),
           ],
-        ),
-      ],
-    ),
-  );
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<void> _pickLocation() async {
     final label = await _api.pickFolder();
