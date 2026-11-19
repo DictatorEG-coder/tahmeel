@@ -17,7 +17,7 @@ your own Telegram account.
 | Clipboard | When you open the app, a link you copied is filled into the link field | Read on the phone only, never sent anywhere except as a link you then choose to open |
 | Downloaded videos and audio | Saved where you ask | `Download/Tahmeel`, or the folder you choose |
 | Download list, statistics, settings | To show your downloads and defaults | On the phone, removed when you delete an item or uninstall the app |
-| Optional Telegram API credentials, phone number and MTProto session | To access Telegram posts your account can already view | Encrypted with an Android Keystore key in app-private storage; cleared when you disconnect Telegram or uninstall the app |
+| Optional Telegram API credentials, phone number and MTProto session | To access Telegram posts your account can already view | Encrypted with an Android Keystore key in app-private storage; cleared when you disconnect Telegram or uninstall the app. Remote logout is attempted when online |
 
 The app writes no log files. It asks for no location, contacts, camera,
 microphone, photos or account permission.
