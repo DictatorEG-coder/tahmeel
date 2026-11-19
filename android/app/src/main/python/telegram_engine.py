@@ -34,7 +34,9 @@ def _client(api_id, api_hash, session):
 
 def _parse_link(url):
     parsed = urlsplit(url)
-    if parsed.scheme not in ("http", "https") or (parsed.hostname or "").lower() not in ("t.me", "www.t.me", "telegram.me", "www.telegram.me"):
+    if (len(url) > 8192 or parsed.scheme not in ("http", "https")
+            or parsed.username or parsed.password
+            or (parsed.hostname or "").lower() not in ("t.me", "www.t.me", "telegram.me", "www.telegram.me")):
         raise TelegramError("unsupported Telegram link")
     parts = [p for p in parsed.path.split("/") if p]
     if not parts:
