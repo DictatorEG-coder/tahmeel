@@ -116,5 +116,23 @@ class EngineApi {
     return json['name'] as String? ?? '';
   }
 
+  Future<Map<String, dynamic>> telegramStatus() async =>
+      jsonDecode(await _channel.invokeMethod<String>('telegramStatus') ?? '{"ok":true,"authorized":false}')
+          as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> telegramSendCode(String apiId, String apiHash, String phone) async =>
+      jsonDecode((await _channel.invokeMethod<String>('telegramSendCode', {
+        'apiId': apiId, 'apiHash': apiHash, 'phone': phone,
+      }))!) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> telegramVerifyCode(String code) async =>
+      jsonDecode((await _channel.invokeMethod<String>('telegramVerifyCode', {'code': code}))!) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> telegramVerifyPassword(String password) async =>
+      jsonDecode((await _channel.invokeMethod<String>('telegramVerifyPassword', {'password': password}))!)
+          as Map<String, dynamic>;
+
+  Future<void> telegramLogout() => _channel.invokeMethod('telegramLogout');
+
   Future<void> askNotifications() => _channel.invokeMethod('askNotifications');
 }
