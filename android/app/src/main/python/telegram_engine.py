@@ -79,7 +79,7 @@ async def _resolve(client, url):
     if isinstance(peer, PeerChannel):
         # Private /c/ links carry no access hash. Loading the account's dialogs resolves
         # the channel only when this signed-in account is already a member.
-        await client.get_dialogs()
+        await client.get_dialogs(limit=None)
     entity = await client.get_entity(peer)
     if message_id is not None:
         message = await client.get_messages(entity, ids=message_id)
