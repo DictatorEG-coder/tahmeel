@@ -163,7 +163,9 @@ class DownloadService : Service() {
         } else files[0]
         val ext = source.extension.lowercase()
         val mime = res.optString("mime").takeIf { it.isNotBlank() } ?: mimeFor(ext).let { if (audioOnly && it.startsWith("video/")) it.replace("video/", "audio/") else it }
-        val name = safeName(res.optString("title").ifBlank { row.title }) + "." + ext
+        val rawTitle = res.optString("title").ifBlank { row.title }
+        val title = if (rawTitle.endsWith(".$ext", ignoreCase = true)) rawTitle.dropLast(ext.length + 1) else rawTitle
+        val name = safeName(title) + "." + ext
         val uri = MediaSaver.save(this, source, name, mime)
         store.finish(row.id, "done", path = uri.toString(), mime = mime, title = res.optString("title"))
         store.setSize(row.id, source.length())
