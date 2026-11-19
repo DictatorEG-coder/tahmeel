@@ -584,15 +584,23 @@ def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
         with yt_dlp.YoutubeDL(opts) as ydl:
             result = ydl.process_ie_result(dict(data), download=True)
         got = []
-        for item in result.get("requested_downloads") or []:
+        requested = result.get("requested_downloads") or (
+            [{"filepath": result.get("filepath"), "filesize": result.get("filesize")}]
+            if result.get("filepath") else []
+        )
+        for item in requested:
             path = item.get("filepath")
-            if not path or not os.path.isfile(path):
+            if not path:
                 continue
+            if not os.path.isfile(path):
+                raise EngineError("integrity", "one or more downloaded files are missing")
             actual_size = os.path.getsize(path)
             expected_size = item.get("filesize")
             if actual_size <= 0 or (expected_size and actual_size < expected_size):
                 raise EngineError("integrity", "downloaded file is empty or incomplete")
             got.append(path)
+        if not got:
+            raise EngineError("integrity", "no complete output files were produced")
         lg.add("phase", f"stream {fmt} files={[(os.path.basename(f), os.path.getsize(f)) for f in got]}")
         return got
 
