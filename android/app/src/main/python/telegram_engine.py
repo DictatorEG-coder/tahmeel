@@ -261,7 +261,7 @@ def download_json(url, option_id, out_dir, progress_cb, api_id, api_hash, sessio
         return json.dumps(_run(download(url, option_id, out_dir, progress_cb, api_id, api_hash, session)), ensure_ascii=False)
     except Exception as exc:
         msg = str(exc)
-        code = "canceled" if "canceled" in msg.lower() else "integrity" if any(x in msg.lower() for x in ("incomplete", "complete file")) else "private" if any(x in msg.lower() for x in ("private", "not accessible", "auth", "login")) else "network"
+        code = "canceled" if "canceled" in msg.lower() else "integrity" if any(x in msg.lower() for x in ("incomplete", "complete file", "saved file")) else "private" if any(x in msg.lower() for x in ("private", "not accessible", "auth", "login")) else "unsupported" if any(x in msg.lower() for x in ("no downloadable", "invite links", "unsupported telegram link", "link a telegram")) else "network"
         return json.dumps({"ok": False, "code": code, "message": msg[:220]}, ensure_ascii=False)
 
 
