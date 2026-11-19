@@ -59,6 +59,15 @@ def _title(message):
     return name or caption[:100] or f"Telegram_{message.id}"
 
 
+def _sha256_file(path):
+    import hashlib
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _message_info(message, url):
     file = getattr(message, "file", None)
     if not file:
@@ -167,7 +176,7 @@ async def download(url, option_id, out_dir, progress_cb, api_id, api_hash, sessi
         if not os.path.isfile(path) or (total and os.path.getsize(path) != total):
             raise TelegramError("Telegram download ended before the complete file was saved")
         mime = getattr(file, "mime_type", None) or mimetypes.guess_type(path)[0] or "application/octet-stream"
-        return {"ok": True, "files": [path], "title": _title(message), "mime": mime, "audio_only": mime.startswith("audio/")}
+        return {"ok": True, "files": [path], "file_sizes": [os.path.getsize(path)], "sha256": [_sha256_file(path)], "title": _title(message), "mime": mime, "audio_only": mime.startswith("audio/")}
     finally:
         await client.disconnect()
 
@@ -252,7 +261,7 @@ def download_json(url, option_id, out_dir, progress_cb, api_id, api_hash, sessio
         return json.dumps(_run(download(url, option_id, out_dir, progress_cb, api_id, api_hash, session)), ensure_ascii=False)
     except Exception as exc:
         msg = str(exc)
-        code = "canceled" if "canceled" in msg.lower() else "private" if any(x in msg.lower() for x in ("private", "not accessible", "auth", "login")) else "network"
+        code = "canceled" if "canceled" in msg.lower() else "integrity" if "incomplete" in msg.lower() else "private" if any(x in msg.lower() for x in ("private", "not accessible", "auth", "login")) else "network"
         return json.dumps({"ok": False, "code": code, "message": msg[:220]}, ensure_ascii=False)
 
 
