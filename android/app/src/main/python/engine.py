@@ -4,6 +4,7 @@ Every public function returns a JSON string and never raises, so the Kotlin side
 to parse one shape: {"ok": true, ...} or {"ok": false, "code": ..., "message": ...}.
 """
 import hashlib
+import ipaddress
 import html
 import importlib
 import json
@@ -15,6 +16,7 @@ import threading
 import time
 import traceback
 import urllib.request
+from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor
 
 # Bumped whenever engine.py changes; signed engine updates only apply when newer than this.
@@ -102,8 +104,43 @@ def _facebook_result_filter(info, *, incomplete=False):
 
 
 def _check_allowed(url):
-    low = url.lower()
-    if any(h in low for h in _BLOCKED) or (_store and any(h in low for h in _STORE_BLOCKED)):
+    """Validate pasted web links before handing them to an extractor."""
+    if not isinstance(url, str) or not url or len(url) > 8192:
+        raise EngineError("unsupported", "invalid link")
+    if any(ord(char) < 32 or ord(char) == 127 for char in url):
+        raise EngineError("unsupported", "invalid link")
+    try:
+        parsed = urlsplit(url)
+        scheme = parsed.scheme.lower()
+        host = (parsed.hostname or "").lower().rstrip(".")
+        # Accessing .port also validates malformed port values.
+        parsed.port
+    except ValueError:
+        raise EngineError("unsupported", "invalid link")
+    if scheme not in ("http", "https") or not host or parsed.username or parsed.password:
+        raise EngineError("unsupported", "only public HTTP/HTTPS links are accepted")
+    try:
+        host = host.encode("idna").decode("ascii")
+    except UnicodeError:
+        raise EngineError("unsupported", "invalid link host")
+    if (not re.fullmatch(r"[a-z0-9.-]+", host) or ".." in host or "." not in host
+            or host.startswith(".") or host.endswith(".")):
+        raise EngineError("unsupported", "invalid link host")
+    if host == "localhost" or host.endswith((".localhost", ".local", ".lan", ".internal", ".home")):
+        raise EngineError("unsupported", "local network addresses are not supported")
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        address = None
+    if address is not None and not address.is_global:
+        raise EngineError("unsupported", "private or reserved IP addresses are not supported")
+
+    def matches_domain(domain):
+        return host == domain or host.endswith("." + domain)
+
+    if any(matches_domain(domain) for domain in _BLOCKED if domain != "ytsearch"):
+        raise EngineError("unsupported", "site not available in this build")
+    if _store and any(matches_domain(domain) for domain in _STORE_BLOCKED):
         raise EngineError("unsupported", "site not available in this build")
 
 
@@ -484,6 +521,14 @@ def download(url, option_id, out_dir, progress_cb, lg):
     raise last
 
 
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
     yt_dlp = _ytdlp()
     os.makedirs(out_dir, exist_ok=True)
@@ -534,8 +579,16 @@ def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
         }, lg)
         with yt_dlp.YoutubeDL(opts) as ydl:
             result = ydl.process_ie_result(dict(data), download=True)
-        got = [d["filepath"] for d in (result.get("requested_downloads") or [])
-               if d.get("filepath") and os.path.isfile(d["filepath"])]
+        got = []
+        for item in result.get("requested_downloads") or []:
+            path = item.get("filepath")
+            if not path or not os.path.isfile(path):
+                continue
+            actual_size = os.path.getsize(path)
+            expected_size = item.get("filesize")
+            if actual_size <= 0 or (expected_size and actual_size < expected_size):
+                raise EngineError("integrity", "downloaded file is empty or incomplete")
+            got.append(path)
         lg.add("phase", f"stream {fmt} files={[(os.path.basename(f), os.path.getsize(f)) for f in got]}")
         return got
 
@@ -558,6 +611,8 @@ def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
     return {
         "ok": True,
         "files": files,
+        "file_sizes": [os.path.getsize(path) for path in files],
+        "sha256": [_sha256_file(path) for path in files],
         "title": data.get("title") or "",
         "audio_only": option_id == "audio" or not any(f.get("vcodec") not in (None, "none") for f in picks if f)
         and all(_is_audio(f) for f in picks if f) and any(picks),
