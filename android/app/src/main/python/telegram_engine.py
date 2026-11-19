@@ -139,21 +139,34 @@ async def download(url, option_id, out_dir, progress_cb, api_id, api_hash, sessi
         name = getattr(file, "name", None) or f"telegram_{message.id}{getattr(file, 'ext', None) or '.bin'}"
         name = re.sub(r'[\\\\/:*?"<>|\\x00-\\x1f]', "_", os.path.basename(name))[:120] or f"telegram_{message.id}.bin"
         path = os.path.join(out_dir, name)
+        total = getattr(file, "size", None)
+        offset = os.path.getsize(path) if os.path.isfile(path) else 0
+        if total and offset > total:
+            os.remove(path)
+            offset = 0
         started = time.monotonic()
 
-        def progress(current, total):
+        def progress(current):
             elapsed = max(time.monotonic() - started, 0.001)
-            speed = current / elapsed
+            speed = max(current - offset, 0) / elapsed
             percent = (100.0 * current / total) if total else 0.0
             report = getattr(progress_cb, "onProgress", progress_cb)
             if report(percent, speed):
                 raise RuntimeError("download canceled")
 
-        result = await client.download_media(message, file=path, progress_callback=progress)
-        if not result or not os.path.isfile(str(result)):
-            raise TelegramError("Telegram did not return a saved file")
-        mime = getattr(file, "mime_type", None) or mimetypes.guess_type(str(result))[0] or "application/octet-stream"
-        return {"ok": True, "files": [str(result)], "title": _title(message), "mime": mime, "audio_only": mime.startswith("audio/")}
+        progress(offset)
+        mode = "ab" if offset else "wb"
+        with open(path, mode) as output:
+            async for chunk in client.iter_download(
+                message, offset=offset, request_size=512 * 1024, file_size=total
+            ):
+                output.write(chunk)
+                offset += len(chunk)
+                progress(offset)
+        if not os.path.isfile(path) or (total and os.path.getsize(path) != total):
+            raise TelegramError("Telegram download ended before the complete file was saved")
+        mime = getattr(file, "mime_type", None) or mimetypes.guess_type(path)[0] or "application/octet-stream"
+        return {"ok": True, "files": [path], "title": _title(message), "mime": mime, "audio_only": mime.startswith("audio/")}
     finally:
         await client.disconnect()
 
