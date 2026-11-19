@@ -52,7 +52,8 @@ class S {
   static const telegramCodeSent = 'أُرسل رمز الدخول إلى تيليجرام';
   static const telegramLoginFailed = 'تعذّر تسجيل الدخول إلى تيليجرام';
   static const telegramLoginSuccess = 'تم ربط حساب تيليجرام على هذا الهاتف';
-  static const telegramDisconnected = 'تم فصل حساب تيليجرام';
+  static const telegramDisconnected = 'تم حذف جلسة تيليجرام من هذا الهاتف';
+  static const telegramRemoteNotRevoked = 'تعذّر إبطال الجلسة لدى تيليجرام؛ ألغِها من الأجهزة النشطة عند اتصالك بالإنترنت';
   static const sectionStats = 'الإحصائيات';
   static const tempCleanup = 'مسح الملفات المؤقتة بعد';
   static const tempCleanupValue = '24 ساعة';
