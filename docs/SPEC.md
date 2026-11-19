@@ -62,6 +62,12 @@ is no server, account or tracking.
 - If extraction fails because a site changed, the downloader updates itself
   once and retries
 
+## Link and file safety
+
+- Only HTTP/HTTPS links with a valid public host are accepted. Credentials embedded in URLs, localhost/local hostnames, private/reserved IP literals, and blocked sources are rejected before extraction.
+- The generic yt-dlp extractor remains disabled except for Facebook share/short-link wrappers; a result is accepted only when its final page remains on Facebook.
+- Downloaded outputs must be non-empty and match known exact sizes. The engine calculates SHA-256 digests, which are checked again during the final copy into the chosen save location.
+
 ## Telegram access
 
 - Public Telegram post links use yt-dlp's Telegram embed extractor when the post exposes downloadable media.
