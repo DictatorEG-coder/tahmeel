@@ -1,12 +1,13 @@
 # Privacy policy
 
-Effective 27 October 2026. This policy covers the Tahmeel app for Android.
+Effective 19 November 2026. This policy covers the Tahmeel app for Android.
 
 ## Summary
 
-Tahmeel collects nothing about you. It has no account, no analytics, no
-advertising and no crash reporting, and it sends no data to its developer or to
-any third party for its own purposes.
+Tahmeel has no Tahmeel account, analytics, advertising or crash reporting, and
+sends no data to its developer. Telegram sign-in is optional and connects
+directly to Telegram; it is used only when you choose to access media through
+your own Telegram account.
 
 ## What the app does with your data
 
@@ -16,6 +17,7 @@ any third party for its own purposes.
 | Clipboard | When you open the app, a link you copied is filled into the link field | Read on the phone only, never sent anywhere except as a link you then choose to open |
 | Downloaded videos and audio | Saved where you ask | `Download/Tahmeel`, or the folder you choose |
 | Download list, statistics, settings | To show your downloads and defaults | On the phone, removed when you delete an item or uninstall the app |
+| Optional Telegram API credentials, phone number and MTProto session | To access Telegram posts your account can already view | Encrypted with an Android Keystore key in app-private storage; cleared when you disconnect Telegram or uninstall the app |
 
 The app writes no log files. It asks for no location, contacts, camera,
 microphone, photos or account permission.
@@ -24,7 +26,10 @@ microphone, photos or account permission.
 
 The app connects to the site of each link you open, to fetch the video and its
 preview image. Those sites can see your IP address and the request, as with any
-browser. The Google Play build makes no other connection. The version published
+browser. If you connect Telegram, your phone, login code and requests go directly
+to Telegram's servers through its MTProto API; they do not pass through a Tahmeel
+server. The Google Play build makes no other connection apart from the sites
+you choose and Telegram when you connect it. The version published
 on GitHub also asks GitHub and the yt-dlp project once a day for newer versions
 of its downloader and of the app, and downloads them.
 
