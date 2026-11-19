@@ -8,6 +8,11 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Facebook share/Reel short-link redirect handling, with generic extraction enabled only for exact Facebook share and fb.watch URL forms
+- Optional Telegram MTProto login and on-device downloads for public/private channel posts accessible to the connected account; session material is encrypted with Android Keystore
+
+### Added
+
 - Settings: number of simultaneous downloads (1 to 4, default 2)
 
 ### Added
