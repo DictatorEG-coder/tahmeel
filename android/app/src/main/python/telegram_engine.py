@@ -81,11 +81,6 @@ async def _resolve(client, url):
         message = await client.get_messages(entity, ids=message_id)
         if not message:
             raise TelegramError("Telegram post not found or not accessible to this account")
-        if getattr(message, "grouped_id", None):
-            group = await client.get_messages(entity, limit=12)
-            album = [m for m in group if m and getattr(m, "grouped_id", None) == message.grouped_id and getattr(m, "file", None)]
-            if len(album) > 1:
-                return entity, album, private_link
         return entity, [message], private_link
     # A channel URL without a message ID becomes a playlist of its latest media posts.
     recent = await client.get_messages(entity, limit=60)
@@ -143,7 +138,8 @@ async def download(url, option_id, out_dir, progress_cb, api_id, api_hash, sessi
             elapsed = max(time.monotonic() - started, 0.001)
             speed = current / elapsed
             percent = (100.0 * current / total) if total else 0.0
-            if progress_cb(percent, speed):
+            report = getattr(progress_cb, "onProgress", progress_cb)
+            if report(percent, speed):
                 raise RuntimeError("download canceled")
 
         result = await client.download_media(message, file=path, progress_callback=progress)
