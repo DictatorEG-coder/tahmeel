@@ -85,6 +85,11 @@ chaquopy {
             install("pycparser")
             install("certifi")
             install("pycryptodomex==3.21.0")
+            // Telethon is pure Python; its MTProto session and media transfers run on the device.
+            install("Telethon==1.46.0")
+            install("pyaes==1.6.1")
+            install("rsa==4.9.1")
+            install("pyasn1==0.6.1")
         }
     }
 }
