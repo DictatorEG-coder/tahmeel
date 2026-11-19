@@ -89,7 +89,7 @@ class S {
   static String versionLabel(String v) => 'الإصدار $v';
   static const sectionAbout = 'عن التطبيق';
   static const aboutPrivacy =
-      'لا يجمع «تحميل» أي بيانات عنك ولا يرسلها إلى أي جهة. تبقى الروابط والتحميلات على هاتفك فقط.';
+      'لا يرسل «تحميل» بيانات إلى مطوّره. جلسة تيليجرام الاختيارية مشفّرة على الهاتف، والروابط والتحميلات تبقى محلية.';
   static const aboutRights = 'حمّل المحتوى الذي تملك حق تحميله فقط، والمسؤولية على المستخدم.';
   static const noLinkFound = 'لا يوجد رابط في هذا النص';
   static const openFailed = 'تعذّر فتح الملف';
