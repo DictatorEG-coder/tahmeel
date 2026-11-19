@@ -4,7 +4,7 @@
 
 An Android app that saves videos and audio from Facebook, YouTube, TikTok, Instagram and many other sites to your phone.
 
-Share a post from any app and pick a quality in a sheet that opens on top of it, or paste a link. The download runs on the phone itself and nothing passes through a server or needs an account. Sites block a phone's own connection far less often than the shared servers that most download services use.
+Share a post from any app and pick a quality in a sheet that opens on top of it, or paste a link. The download runs on the phone itself and nothing passes through a Tahmeel server. No Tahmeel account is needed; Telegram can optionally be connected directly on the device for posts your Telegram account is allowed to view. Sites block a phone's own connection far less often than the shared servers that most download services use.
 
 <p>
   <img src="docs/screenshots/light-share.png" width="200" alt="Quality sheet over the sharing app">
@@ -24,15 +24,15 @@ The interface is in Arabic.
 - Downloads up to four files at once (a setting), fetching a video and its audio side by side
 - Tools tab: saves a video's subtitles as SRT, trims a clip without re-encoding, compresses, converts to MP4 and extracts audio to M4A, all on the phone and without touching the original
 - Updates its downloader on its own and tells you in Settings when a new app version exists
-- Keeps nothing about you: no account, no analytics, no log files. Details in [docs/PRIVACY.md](docs/PRIVACY.md)
+- Keeps no Tahmeel account, analytics or log files. Optional Telegram session data is encrypted on the phone. Details in [docs/PRIVACY.md](docs/PRIVACY.md)
 
 [Read how it works](docs/how-it-works.md)
 
 ## Supported sites
 
-Facebook, YouTube, TikTok, Instagram (public posts), X, Dailymotion, SoundCloud, Reddit, Pinterest, Snapchat Spotlight, Twitch, Vimeo, Bluesky, LinkedIn, Tumblr, VK, Bilibili, Likee, Rumble, and Kick. Links from other sites are refused.
+Facebook, YouTube, TikTok, Instagram (public posts), Telegram, X, Dailymotion, SoundCloud, Reddit, Pinterest, Snapchat Spotlight, Twitch, Vimeo, Bluesky, LinkedIn, Tumblr, VK, Bilibili, Likee, Rumble, and Kick. Links from other sites are refused.
 
-Private posts and posts that need an account are not supported.
+Telegram public posts can use the public embed extractor. Connecting a Telegram account also enables channel links and private posts that the signed-in account can already access. Other sites' private posts and login-walled media are not supported.
 
 ## Install
 
