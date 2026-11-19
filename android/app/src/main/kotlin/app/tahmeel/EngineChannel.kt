@@ -177,6 +177,13 @@ class EngineChannel(
                 if (apiId.isEmpty() || apiHash.isEmpty() || phone.isEmpty()) {
                     JSONObject().put("ok", false).put("message", "API ID, API hash and phone are required").toString()
                 } else {
+                    val sameIdentity = TelegramVault.get(ctx, "api_id") == apiId &&
+                        TelegramVault.get(ctx, "api_hash") == apiHash &&
+                        TelegramVault.get(ctx, "phone") == phone
+                    if (!sameIdentity) {
+                        TelegramVault.put(ctx, "session", null)
+                        TelegramVault.put(ctx, "phone_code_hash", null)
+                    }
                     val res = PyBridge.telegramSendCode(ctx, apiId, apiHash, phone)
                     if (res.optBoolean("ok")) {
                         TelegramVault.put(ctx, "api_id", apiId)
