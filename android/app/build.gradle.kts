@@ -89,7 +89,7 @@ chaquopy {
             install("Telethon==1.46.0")
             install("pyaes==1.6.1")
             install("rsa==4.9.1")
-            install("pyasn1==0.6.1")
+            install("pyasn1==0.6.5")
         }
     }
 }
