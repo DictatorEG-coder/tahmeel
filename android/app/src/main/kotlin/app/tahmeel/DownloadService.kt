@@ -126,9 +126,12 @@ class DownloadService : Service() {
             when {
                 flag.get() || res.optString("code") == "canceled" ->
                     store.finish(row.id, if (timedOut.get()) "failed" else "canceled", error = if (timedOut.get()) "timeout" else null)
-                !res.optBoolean("ok") -> store.finish(
-                    row.id, "failed", error = res.optString("code", "unknown"), detail = scrub(res.optString("message"))
-                )
+                !res.optBoolean("ok") -> {
+                    if (res.optString("code") == "integrity") outDir.deleteRecursively()
+                    store.finish(
+                        row.id, "failed", error = res.optString("code", "unknown"), detail = scrub(res.optString("message"))
+                    )
+                }
                 else -> finalize(row, res, outDir)
             }
         } catch (e: Throwable) {
@@ -191,6 +194,8 @@ class DownloadService : Service() {
         val uri = try {
             MediaSaver.save(this, source, name, mime, expectedFinalHash)
         } catch (_: MediaIntegrityException) {
+            files.forEach { it.delete() }
+            source.delete()
             store.finish(row.id, "failed", error = "integrity", detail = "saved file failed integrity verification")
             return
         }
