@@ -208,9 +208,11 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _telegramCard(NzPalette p) {
-    final statusText = _telegramAuthorized
-        ? (_telegramName.isEmpty ? S.telegramConnected : '${S.telegramConnected} · $_telegramName')
-        : S.telegramConnect;
+    var statusText = S.telegramConnect;
+    if (_telegramAuthorized) {
+      statusText = S.telegramConnected;
+      if (_telegramName.isNotEmpty) statusText = '$statusText · $_telegramName';
+    }
     return SurfaceCard(
       padding: const EdgeInsets.all(14),
       child: Column(
