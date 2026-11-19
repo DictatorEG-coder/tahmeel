@@ -70,6 +70,27 @@ def _updated_path():
     return os.path.join(_data_dir, "ytdlp", "yt-dlp") if _data_dir else None
 
 
+def _is_facebook_redirect_url(url):
+    """Allow yt-dlp's generic redirect extractor only for Facebook share/short links.
+
+    Generic extraction stays disabled for arbitrary user URLs. Facebook share URLs are
+    redirect wrappers; the Facebook extractor handles the canonical Reel/video URL.
+    """
+    try:
+        from urllib.parse import urlsplit
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").lower()
+        if host == "fb.watch":
+            return parsed.scheme in ("http", "https")
+        return (
+            host in ("facebook.com", "www.facebook.com", "m.facebook.com")
+            and parsed.scheme in ("http", "https")
+            and re.match(r"^/share/(?:r|v)/", parsed.path, re.I) is not None
+        )
+    except (TypeError, ValueError):
+        return False
+
+
 def _check_allowed(url):
     low = url.lower()
     if any(h in low for h in _BLOCKED) or (_store and any(h in low for h in _STORE_BLOCKED)):
@@ -296,7 +317,7 @@ def _selector(option_id, formats):
     return "+".join(ids) + "/b"
 
 
-def _opts(extra=None, lg=None):
+def _opts(extra=None, lg=None, allow_generic=False):
     opts = {
         "quiet": True,
         "no_warnings": True,
@@ -311,7 +332,7 @@ def _opts(extra=None, lg=None):
         "nopart": False,
         "noprogress": True,
         # Arbitrary web pages are not a supported source, so an unknown link fails at once with "unsupported".
-        "allowed_extractors": ["default", "-generic"],
+        "allowed_extractors": ["default", "generic"] if allow_generic else ["default", "-generic"],
     }
     if _qjs_path:
         # YouTube's signature and n-parameter challenges are solved by yt-dlp-ejs running inside QuickJS.
@@ -377,7 +398,7 @@ def info(url, lg):
     extra = {"skip_download": True, "extract_flat": "in_playlist"}
     if item:
         extra.update({"noplaylist": False, "playlist_items": item})
-    with yt_dlp.YoutubeDL(_opts(extra, lg)) as ydl:
+    with yt_dlp.YoutubeDL(_opts(extra, lg, allow_generic=_is_facebook_redirect_url(base))) as ydl:
         data = ydl.extract_info(base, download=False)
     if not item and data.get("_type") != "playlist" and data.get("formats"):
         _cache_put(base, None, data)
@@ -432,7 +453,7 @@ def download(url, option_id, out_dir, progress_cb, lg):
         try:
             data = None if item else _cache_get(base, client)
             if data is None:
-                with yt_dlp.YoutubeDL(_opts({"skip_download": True, **extra}, lg)) as probe:
+                with yt_dlp.YoutubeDL(_opts({"skip_download": True, **extra}, lg, allow_generic=_is_facebook_redirect_url(base))) as probe:
                     data = _single(probe.extract_info(base, download=False))
                 if not item:
                     _cache_put(base, client, data)
