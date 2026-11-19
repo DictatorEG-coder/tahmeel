@@ -40,6 +40,7 @@ class _SettingsPageState extends State<SettingsPage> {
     super.didUpdateWidget(old);
     if (widget.active && !old.active) {
       _refreshStats();
+      _refreshTelegram();
     }
   }
 
