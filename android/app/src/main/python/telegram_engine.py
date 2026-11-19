@@ -144,11 +144,12 @@ async def download(url, option_id, out_dir, progress_cb, api_id, api_hash, sessi
         if total and offset > total:
             os.remove(path)
             offset = 0
+        start_offset = offset
         started = time.monotonic()
 
         def progress(current):
             elapsed = max(time.monotonic() - started, 0.001)
-            speed = max(current - offset, 0) / elapsed
+            speed = max(current - start_offset, 0) / elapsed
             percent = (100.0 * current / total) if total else 0.0
             report = getattr(progress_cb, "onProgress", progress_cb)
             if report(percent, speed):
