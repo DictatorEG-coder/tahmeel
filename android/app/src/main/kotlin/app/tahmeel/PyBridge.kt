@@ -120,18 +120,22 @@ object PyBridge {
 
     fun telegramLogout(ctx: Context): JSONObject {
         val session = TelegramVault.get(ctx, "session")
-        if (!session.isNullOrBlank()) {
-            runCatching {
-                telegramModule(ctx).callAttr(
-                    "logout_json",
-                    TelegramVault.get(ctx, "api_id") ?: "",
-                    TelegramVault.get(ctx, "api_hash") ?: "",
-                    session
-                )
-            }
+        if (session.isNullOrBlank()) {
+            TelegramVault.clear(ctx)
+            return JSONObject().put("ok", true)
         }
-        TelegramVault.clear(ctx)
-        return JSONObject().put("ok", true)
+        val result = runCatching {
+            JSONObject(telegramModule(ctx).callAttr(
+                "logout_json",
+                TelegramVault.get(ctx, "api_id") ?: "",
+                TelegramVault.get(ctx, "api_hash") ?: "",
+                session
+            ).toString())
+        }.getOrElse {
+            return JSONObject().put("ok", false).put("message", "Telegram could not be reached")
+        }
+        if (result.optBoolean("ok")) TelegramVault.clear(ctx)
+        return result
     }
 
     // A signed engine update older than these functions answers with an error instead of crashing the call.
