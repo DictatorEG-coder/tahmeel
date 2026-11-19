@@ -94,10 +94,14 @@ def _is_facebook_redirect_url(url):
 
 
 def _facebook_result_filter(info, *, incomplete=False):
-    """Reject a share redirect if it resolves outside Facebook."""
-    from urllib.parse import urlsplit
-    target = info.get("webpage_url") or info.get("original_url") or ""
-    host = (urlsplit(target).hostname or "").lower()
+    """Reject a share redirect if its final page resolves outside Facebook."""
+    if incomplete:
+        return None
+    try:
+        target = info.get("webpage_url") or info.get("original_url") or ""
+        host = (urlsplit(target).hostname or "").lower()
+    except (TypeError, ValueError):
+        host = ""
     if host == "facebook.com" or host.endswith(".facebook.com") or host == "fb.watch":
         return None
     return "Facebook share link redirected outside Facebook"
