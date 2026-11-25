@@ -30,6 +30,9 @@ jobs:
       - run: python -m pytest -q tests/python
 
   android:
+    concurrency:
+      group: tahmeel-debug-release
+      cancel-in-progress: false
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -57,5 +60,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp build/app/outputs/flutter-apk/app-debug.apk tahmeel.apk
-          gh release delete latest-debug --cleanup-tag --yes || true
-          gh release create latest-debug tahmeel.apk --title "Tahmeel debug build" --notes "Automatic debug build" --prerelease --target "$GITHUB_SHA"
+          if gh release view latest-debug >/dev/null 2>&1; then
+            gh release upload latest-debug tahmeel.apk --clobber
+          else
+            gh release create latest-debug tahmeel.apk --title "Tahmeel debug build" --notes "Automatic debug build" --prerelease --target "$GITHUB_SHA"
+          fi
