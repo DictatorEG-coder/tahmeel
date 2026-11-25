@@ -130,9 +130,9 @@ class DownloadService : Service() {
                     val diagnostic = res.optString("diagnostic").takeIf { it.isNotBlank() && it != "null" }
                     val detail = buildString {
                         append(res.optString("message", "download failed"))
-                        if (diagnostic != null) append("\\n\\n").append(diagnostic)
+                        if (diagnostic != null) append("\n\n").append(diagnostic)
                         val runtime = res.optString("runtime").takeIf { it.isNotBlank() && it != "null" }
-                        if (runtime != null) append("\\n").append(runtime)
+                        if (runtime != null) append("\n").append(runtime)
                     }
                     Log.e(TAG, "download " + row.id + " failed: " + scrub(detail))
                     store.finish(row.id, "failed", error = res.optString("code", "unknown"), detail = scrub(detail))
