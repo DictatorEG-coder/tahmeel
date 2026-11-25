@@ -18,7 +18,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 # Bumped whenever engine.py changes; signed engine updates only apply when newer than this.
-ENGINE_VERSION = "1.4.2"
+ENGINE_VERSION = "1.4.3"
 
 _RELEASES = "https://github.com/yt-dlp/yt-dlp/releases"
 _API_LATEST = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
@@ -306,6 +306,10 @@ def _opts(extra=None, lg=None):
         "no_warnings": True,
         "noplaylist": True,
         "socket_timeout": _TIMEOUT,
+        # curl_cffi is bundled for TLS/browser fingerprinting, but yt-dlp does not
+        # select it unless impersonation is explicitly requested. Without this,
+        # many sites reject the app's default urllib TLS fingerprint.
+        "impersonate": "chrome",
         "retries": 1,
         "fragment_retries": 2,
         "extractor_retries": 1,
