@@ -339,16 +339,31 @@ def _selector(option_id, formats):
     return "+".join(ids) + "/b"
 
 
+_chrome_impersonation = None
+
+
+def _can_impersonate_chrome():
+    """Use curl_cffi only when its native Android transport can actually initialize."""
+    global _chrome_impersonation
+    if _chrome_impersonation is not None:
+        return _chrome_impersonation
+    try:
+        from curl_cffi import requests
+        session = requests.Session(impersonate="chrome")
+        session.close()
+        _chrome_impersonation = True
+    except Exception:
+        # A broken/missing ABI wheel must not make every yt-dlp request fail.
+        _chrome_impersonation = False
+    return _chrome_impersonation
+
+
 def _opts(extra=None, lg=None):
     opts = {
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
         "socket_timeout": _TIMEOUT,
-        # curl_cffi is bundled for TLS/browser fingerprinting, but yt-dlp does not
-        # select it unless impersonation is explicitly requested. Without this,
-        # many sites reject the app's default urllib TLS fingerprint.
-        "impersonate": "chrome",
         "retries": 1,
         "fragment_retries": 2,
         "extractor_retries": 1,
@@ -358,6 +373,9 @@ def _opts(extra=None, lg=None):
         "nopart": False,
         "noprogress": True,
     }
+    if _can_impersonate_chrome():
+        # Enable browser TLS fingerprinting only when curl_cffi initializes on this device.
+        opts["impersonate"] = "chrome"
     if _qjs_path:
         # YouTube's signature and n-parameter challenges are solved by yt-dlp-ejs running inside QuickJS.
         opts["js_runtimes"] = {"quickjs": {"path": _qjs_path}}
