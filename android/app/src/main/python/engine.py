@@ -463,6 +463,12 @@ def download(url, option_id, out_dir, progress_cb, lg):
     raise last
 
 
+
+def _check_download_idle(last_activity, now=None):
+    current = time.monotonic() if now is None else now
+    if current - last_activity > _DOWNLOAD_IDLE_TIMEOUT:
+        raise EngineError("network", "download stalled: no data received for 90 seconds")
+
 def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
     yt_dlp = _ytdlp()
     os.makedirs(out_dir, exist_ok=True)
@@ -487,8 +493,7 @@ def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
                 last_activity[key] = now
             else:
                 last_activity.setdefault(key, now)
-            if now - last_activity[key] > _DOWNLOAD_IDLE_TIMEOUT:
-                raise EngineError("network", "download stalled: no data received for 90 seconds")
+            _check_download_idle(last_activity[key], now)
             state[key] = (downloaded,
                           d.get("total_bytes") or d.get("total_bytes_estimate") or 0)
             speeds[key] = float(d.get("speed") or 0.0) if d.get("status") == "downloading" else 0.0
