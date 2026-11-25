@@ -151,9 +151,42 @@ class _Collect:
     def error(self, msg):
         self.add("error", msg)
 
+    def summary(self):
+        # Never persist source URLs, signed media URLs, cookies, or local storage paths.
+        lines = self.lines[-10:]
+        safe = []
+        for line in lines:
+            line = re.sub(r"https?://\\S+", "<url>", line)
+            line = re.sub(
+                r"(?i)\\b(cookie|authorization|token|signature|sig|key|auth|expires)=([^&\\s]+)",
+                r"\\1=<redacted>", line,
+            )
+            line = re.sub(r"/(?:data|storage|sdcard)/\\S+", "<path>", line)
+            safe.append(line[:180])
+        return "\\n".join(safe)[-1400:]
+
+
+def _runtime_summary():
+    """Checks the actual bundled transport without making a network request."""
+    parts = []
+    try:
+        parts.append(f"yt-dlp={_version()}")
+    except Exception as e:
+        parts.append(f"yt-dlp=unavailable ({type(e).__name__}: {str(e)[:100]})")
+    try:
+        import curl_cffi
+        from curl_cffi import requests
+        session = requests.Session(impersonate="chrome")
+        session.close()
+        parts.append(f"curl_cffi={getattr(curl_cffi, '__version__', 'installed')}; chrome=available")
+    except Exception as e:
+        parts.append(f"curl_cffi/chrome=unavailable ({type(e).__name__}: {str(e)[:140]})")
+    parts.append(f"quickjs={'available' if _qjs_path else 'unavailable'}")
+    return "; ".join(parts)
+
 
 def _logged(always):
-    """Like _safe, but hands the function a collector; its output is only used to notice a cancel and never leaves the process."""
+    """Returns a short, redacted diagnostic tail only when an operation fails."""
     def deco(fn):
         def wrapper(*args):
             lg = _Collect()
@@ -166,6 +199,9 @@ def _logged(always):
             except Exception as e:  # noqa: BLE001 - last resort so Kotlin always gets JSON
                 lg.add("traceback", traceback.format_exc())
                 out = {"ok": False, "code": _classify(str(e)), "message": f"{type(e).__name__}: {str(e)[:300]}"}
+            if out.get("code") != "canceled":
+                out["diagnostic"] = lg.summary()
+                out["runtime"] = _runtime_summary()
             return json.dumps(out, ensure_ascii=False)
         return wrapper
     return deco
