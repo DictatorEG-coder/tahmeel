@@ -104,3 +104,20 @@ def test_all_ytdlp_requests_use_browser_impersonation():
     _install()
     engine.info("https://example.com/impersonation")
     assert FakeYDL.last_opts["impersonate"] == "chrome"
+
+
+
+def test_failed_operations_return_redacted_diagnostics():
+    import json
+
+    @engine._logged(always=True)
+    def fail(lg):
+        lg.add("phase", "request https://example.com/video?token=secret-value")
+        raise RuntimeError("transport failed")
+
+    result = json.loads(fail())
+    assert result["ok"] is False
+    assert "diagnostic" in result
+    assert "curl_cffi/chrome=" in result["runtime"]
+    assert "secret-value" not in result["diagnostic"]
+    assert "https://example.com" not in result["diagnostic"]

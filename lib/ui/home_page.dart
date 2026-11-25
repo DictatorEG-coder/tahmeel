@@ -114,8 +114,8 @@ class _HomePageState extends State<HomePage> {
       if (!mounted || token != _token) return;
       setState(() {
         _error = S.error(e.code);
-        // Only the failures that are not explained by the message above get the engine's own words.
-        _errorDetail = const ['unknown', 'extractor'].contains(e.code) ? _scrub(e.message) : null;
+        final details = [e.message, e.diagnostic, e.runtime].where((s) => s.trim().isNotEmpty).join(' · ');
+        _errorDetail = _scrub(details);
         _loading = false;
       });
     } catch (_) {
@@ -130,7 +130,7 @@ class _HomePageState extends State<HomePage> {
   String? _scrub(String message) {
     final text = message.replaceAll(RegExp(r'https?://\S+'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
     if (text.isEmpty) return null;
-    return text.length > 140 ? '${text.substring(0, 140)}...' : text;
+    return text.length > 600 ? '${text.substring(0, 600)}...' : text;
   }
 
   Future<void> _start() async {

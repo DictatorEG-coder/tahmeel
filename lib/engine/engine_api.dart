@@ -31,7 +31,14 @@ class EngineApi {
   Future<VideoInfo> info(String url) async {
     final raw = await _channel.invokeMethod<String>('info', {'url': url});
     final json = jsonDecode(raw!) as Map<String, dynamic>;
-    if (json['ok'] != true) throw EngineFailure(json['code'] as String? ?? 'unknown', json['message'] as String? ?? '');
+    if (json['ok'] != true) {
+      throw EngineFailure(
+        json['code'] as String? ?? 'unknown',
+        json['message'] as String? ?? '',
+        json['diagnostic'] as String? ?? '',
+        json['runtime'] as String? ?? '',
+      );
+    }
     return VideoInfo.fromJson(url, json);
   }
 
