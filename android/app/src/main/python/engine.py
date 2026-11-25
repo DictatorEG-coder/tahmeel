@@ -123,11 +123,14 @@ class _Collect:
         self.lines = []
         self._t0 = time.time()
         self.check = None
+        self.deadline = None
 
     def add(self, level, msg):
         # yt-dlp logs at every network step, so this is where a cancel gets noticed before any byte is downloaded.
         if self.check and self.check():
             raise _Cancelled()
+        if self.deadline is not None and time.monotonic() > self.deadline:
+            raise EngineError("network", "timeout: the site took too long to answer")
         if len(self.lines) >= self.MAX_LINES:
             if len(self.lines) == self.MAX_LINES:
                 self.lines.append("... output truncated")
@@ -379,8 +382,12 @@ def info(url, lg):
     # network extraction when the user reopens a link or proceeds from preview.
     data = None if item else _cache_get(base, None)
     if data is None:
-        with yt_dlp.YoutubeDL(_opts(extra, lg)) as ydl:
-            data = ydl.extract_info(base, download=False)
+        lg.deadline = time.monotonic() + _EXTRACT_BUDGET
+        try:
+            with yt_dlp.YoutubeDL(_opts(extra, lg)) as ydl:
+                data = ydl.extract_info(base, download=False)
+        finally:
+            lg.deadline = None
         if not item and data.get("_type") != "playlist" and data.get("formats"):
             _cache_put(base, None, data)
     if data.get("_type") == "playlist" and not item:
@@ -434,8 +441,12 @@ def download(url, option_id, out_dir, progress_cb, lg):
         try:
             data = None if item else _cache_get(base, client)
             if data is None:
-                with yt_dlp.YoutubeDL(_opts({"skip_download": True, **extra}, lg)) as probe:
-                    data = _single(probe.extract_info(base, download=False))
+                lg.deadline = time.monotonic() + _EXTRACT_BUDGET
+                try:
+                    with yt_dlp.YoutubeDL(_opts({"skip_download": True, **extra}, lg)) as probe:
+                        data = _single(probe.extract_info(base, download=False))
+                finally:
+                    lg.deadline = None
                 if not item:
                     _cache_put(base, client, data)
             return _download_info(data, option_id, out_dir, progress_cb, lg, extra)
