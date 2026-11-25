@@ -32,8 +32,9 @@ def test_unsupported_url_message_wins_over_unavailable_wording():
     assert engine._classify("ERROR: Unsupported URL: https://example.com/this-video-is-not-available") == "unsupported"
 
 
-def test_unknown_sites_are_not_fetched():
-    assert engine._opts()["allowed_extractors"] == ["default", "-generic"]
+def test_generic_extractor_is_enabled_for_redirect_pages():
+    # Share links and redirect pages need yt-dlp's generic extractor fallback.
+    assert "allowed_extractors" not in engine._opts()
 
 
 def test_link_without_an_extractor_is_unsupported():
