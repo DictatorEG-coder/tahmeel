@@ -153,7 +153,9 @@ class _Collect:
 
     def summary(self):
         # Never persist source URLs, signed media URLs, cookies, or local storage paths.
-        lines = self.lines[-10:]
+        phases = [line for line in self.lines if re.search(r"\b(phase|attempt|error|warn):", line)][-5:]
+        traces = [line for line in self.lines if "traceback:" in line][-4:]
+        lines = phases + traces
         safe = []
         for line in lines:
             line = re.sub(r"https?://\S+", "<url>", line)
@@ -161,6 +163,7 @@ class _Collect:
                 r"(?i)\b(cookie|authorization|token|signature|sig|key|auth|expires)=([^&\s]+)",
                 r"\1=<redacted>", line,
             )
+            line = re.sub(r"(?i)(authorization|cookie):\s*\S+", r"\1: <redacted>", line)
             line = re.sub(r"/(?:data|storage|sdcard)/\S+", "<path>", line)
             safe.append(line[:180])
         return "\n".join(safe)[-1400:]
