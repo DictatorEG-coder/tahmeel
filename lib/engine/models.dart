@@ -119,7 +119,9 @@ class SubtitleTrack {
 }
 
 class EngineFailure implements Exception {
-  const EngineFailure(this.code, [this.message = '']);
+  const EngineFailure(this.code, [this.message = '', this.diagnostic = '', this.runtime = '']);
   final String code;
   final String message;
+  final String diagnostic;
+  final String runtime;
 }
