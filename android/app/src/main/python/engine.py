@@ -18,17 +18,18 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 # Bumped whenever engine.py changes; signed engine updates only apply when newer than this.
-ENGINE_VERSION = "1.4.1"
+ENGINE_VERSION = "1.4.2"
 
 _RELEASES = "https://github.com/yt-dlp/yt-dlp/releases"
 _API_LATEST = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
-_TIMEOUT = 20
+_TIMEOUT = 15
 # Total time one extraction (all YouTube clients together) may take before the user gets a reason instead of a spinner.
-_EXTRACT_BUDGET = 150
+_EXTRACT_BUDGET = 75
 # Fragments of HLS/DASH streams fetched at once; yt-dlp ignores this for plain single-file downloads.
 _FRAGMENTS = 4
 # The preview already extracted the link; the download right after it reuses that result.
 _CACHE_TTL = 300
+_DOWNLOAD_IDLE_TIMEOUT = 90
 _cache = {}
 _cache_lock = threading.Lock()
 _data_dir = None
@@ -188,7 +189,7 @@ def _cache_put(url, client, data):
 
 def _deadline_check(lg, started):
     """Raises a clear timeout once an extraction has used its whole budget."""
-    if time.time() - started > _EXTRACT_BUDGET:
+    if time.monotonic() - started > _EXTRACT_BUDGET:
         raise EngineError("network", "timeout: the site took too long to answer")
 
 
@@ -305,9 +306,9 @@ def _opts(extra=None, lg=None):
         "no_warnings": True,
         "noplaylist": True,
         "socket_timeout": _TIMEOUT,
-        "retries": 2,
-        "fragment_retries": 3,
-        "extractor_retries": 2,
+        "retries": 1,
+        "fragment_retries": 2,
+        "extractor_retries": 1,
         "concurrent_fragment_downloads": _FRAGMENTS,
         "continuedl": True,
         "restrictfilenames": True,
@@ -431,7 +432,7 @@ def download(url, option_id, out_dir, progress_cb, lg):
     base, item = _split_item(url)
     clients = (None,) + (_YT_CLIENTS if _is_youtube(base) else ())
     last = None
-    started = time.time()
+    started = time.monotonic()
     for client in clients:
         _deadline_check(lg, started)
         extra = {"extractor_args": {"youtube": {"player_client": [client]}}} if client else {}
@@ -441,7 +442,7 @@ def download(url, option_id, out_dir, progress_cb, lg):
         try:
             data = None if item else _cache_get(base, client)
             if data is None:
-                lg.deadline = time.monotonic() + _EXTRACT_BUDGET
+                lg.deadline = started + _EXTRACT_BUDGET
                 try:
                     with yt_dlp.YoutubeDL(_opts({"skip_download": True, **extra}, lg)) as probe:
                         data = _single(probe.extract_info(base, download=False))
@@ -462,6 +463,12 @@ def download(url, option_id, out_dir, progress_cb, lg):
     raise last
 
 
+
+def _check_download_idle(last_activity, now=None):
+    current = time.monotonic() if now is None else now
+    if current - last_activity > _DOWNLOAD_IDLE_TIMEOUT:
+        raise EngineError("network", "download stalled: no data received for 90 seconds")
+
 def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
     yt_dlp = _ytdlp()
     os.makedirs(out_dir, exist_ok=True)
@@ -471,14 +478,23 @@ def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
     report = getattr(progress_cb, "onProgress", progress_cb)
 
     speeds = {}
+    last_activity = {}
     guard = threading.Lock()
 
     def hook(d):
         if d.get("status") not in ("downloading", "finished"):
             return
         key = d.get("filename") or d.get("tmpfilename") or ""
+        now = time.monotonic()
         with guard:
-            state[key] = (d.get("downloaded_bytes") or 0,
+            downloaded = d.get("downloaded_bytes") or 0
+            previous = state.get(key, (0, 0))[0]
+            if downloaded > previous:
+                last_activity[key] = now
+            else:
+                last_activity.setdefault(key, now)
+            _check_download_idle(last_activity[key], now)
+            state[key] = (downloaded,
                           d.get("total_bytes") or d.get("total_bytes_estimate") or 0)
             speeds[key] = float(d.get("speed") or 0.0) if d.get("status") == "downloading" else 0.0
             grand = max(sum(v[1] for v in state.values()), expected[0])
