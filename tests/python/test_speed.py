@@ -10,9 +10,11 @@ import engine
 class FakeYDL:
     calls = {"extract": 0, "download": 0}
     barrier = None
+    last_opts = None
 
     def __init__(self, opts):
         self.opts = opts
+        FakeYDL.last_opts = opts
 
     def __enter__(self):
         return self
@@ -51,6 +53,7 @@ def _install(monkeypatch_free=True):
     engine._cache.clear()
     FakeYDL.calls.update(extract=0, download=0)
     FakeYDL.barrier = None
+    FakeYDL.last_opts = None
 
 
 def test_preview_is_reused_by_download(tmp_path):
@@ -95,3 +98,9 @@ def test_download_idle_timeout_is_bounded():
         assert "stalled" in error.message
     else:
         raise AssertionError("stalled downloads must fail instead of waiting indefinitely")
+
+
+def test_all_ytdlp_requests_use_browser_impersonation():
+    _install()
+    engine.info("https://example.com/impersonation")
+    assert FakeYDL.last_opts["impersonate"] == "chrome"
