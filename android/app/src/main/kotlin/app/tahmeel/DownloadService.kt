@@ -126,9 +126,17 @@ class DownloadService : Service() {
             when {
                 flag.get() || res.optString("code") == "canceled" ->
                     store.finish(row.id, if (timedOut.get()) "failed" else "canceled", error = if (timedOut.get()) "timeout" else null)
-                !res.optBoolean("ok") -> store.finish(
-                    row.id, "failed", error = res.optString("code", "unknown"), detail = scrub(res.optString("message"))
-                )
+                !res.optBoolean("ok") -> {
+                    val diagnostic = res.optString("diagnostic").takeIf { it.isNotBlank() && it != "null" }
+                    val detail = buildString {
+                        append(res.optString("message", "download failed"))
+                        if (diagnostic != null) append("\\n\\n").append(diagnostic)
+                        val runtime = res.optString("runtime").takeIf { it.isNotBlank() && it != "null" }
+                        if (runtime != null) append("\\n").append(runtime)
+                    }
+                    Log.e(TAG, "download " + row.id + " failed: " + scrub(detail))
+                    store.finish(row.id, "failed", error = res.optString("code", "unknown"), detail = scrub(detail))
+                }
                 else -> finalize(row, res, outDir)
             }
         } catch (e: Throwable) {
@@ -219,7 +227,7 @@ class DownloadService : Service() {
 
     // Failure details stay on the phone, but links and file paths in them are removed anyway.
     private fun scrub(text: String): String =
-        text.replace(Regex("https?://\\S+"), "<link>").replace(Regex("/(?:data|storage|sdcard)/\\S+"), "<path>").take(300)
+        text.replace(Regex("https?://\\S+"), "<link>").replace(Regex("/(?:data|storage|sdcard)/\\S+"), "<path>").take(1200)
 
     private fun mimeFor(ext: String) = when (ext) {
         "mp4", "m4v" -> "video/mp4"
