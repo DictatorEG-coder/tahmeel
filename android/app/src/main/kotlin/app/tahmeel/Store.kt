@@ -10,7 +10,7 @@ import org.json.JSONObject
 data class Row(val id: String, val url: String, val title: String, val optionId: String)
 
 // Single writer for download state. The service keeps running with the UI closed, so Dart only reads.
-class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "downloads.db", null, 5) {
+class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "downloads.db", null, 6) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE downloads(
@@ -20,6 +20,7 @@ class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "downloads
                 created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"""
         )
         db.execSQL("CREATE INDEX downloads_status ON downloads(status, created_at)")
+        db.execSQL("CREATE INDEX downloads_batch_status ON downloads(batch_id, status)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -33,6 +34,9 @@ class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "downloads
         if (oldVersion < 5) {
             db.execSQL("DROP TABLE IF EXISTS log_lines")
             db.execSQL("DROP TABLE IF EXISTS log_runs")
+        }
+        if (oldVersion < 6) {
+            db.execSQL("CREATE INDEX IF NOT EXISTS downloads_batch_status ON downloads(batch_id, status)")
         }
     }
 
@@ -130,14 +134,14 @@ class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "downloads
         writableDatabase.delete("downloads", "id=?", arrayOf(id))
     }
 
-    fun get(id: String): JSONObject? = query("SELECT * FROM downloads WHERE id=?", arrayOf(id)).let {
+    fun get(id: String): JSONObject? = query("SELECT $ROW_COLUMNS FROM downloads WHERE id=?", arrayOf(id)).let {
         if (it.length() == 0) null else it.getJSONObject(0)
     }
 
     fun hasQueued(): Boolean =
         android.database.DatabaseUtils.queryNumEntries(readableDatabase, "downloads", "status='queued'") > 0
 
-    fun list(): JSONArray = query("SELECT * FROM downloads ORDER BY created_at DESC", null)
+    fun list(): JSONArray = query("SELECT $ROW_COLUMNS FROM downloads ORDER BY created_at DESC", null)
 
     // A process that died mid-download leaves rows marked running; nothing is working on them anymore.
     fun failInterrupted() {
@@ -187,6 +191,9 @@ class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "downloads
     }
 
     companion object {
+        private const val ROW_COLUMNS =
+            "id, url, title, thumb, option_id, status, percent, speed, path, mime, error, detail, batch_id, batch_title, created_at"
+
         @Volatile private var instance: Store? = null
         fun get(ctx: Context): Store = instance ?: synchronized(this) {
             instance ?: Store(ctx.applicationContext).also { instance = it }
