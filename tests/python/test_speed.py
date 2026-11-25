@@ -62,6 +62,13 @@ def test_preview_is_reused_by_download(tmp_path):
     assert FakeYDL.calls["extract"] == 1  # no second extraction
 
 
+def test_repeated_preview_reuses_cached_metadata():
+    _install()
+    engine.info("https://example.com/repeated")
+    engine.info("https://example.com/repeated")
+    assert FakeYDL.calls["extract"] == 1
+
+
 def test_video_and_audio_download_together(tmp_path):
     _install()
     FakeYDL.barrier = threading.Barrier(2)
