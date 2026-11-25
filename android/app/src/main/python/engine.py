@@ -18,11 +18,11 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 # Bumped whenever engine.py changes; signed engine updates only apply when newer than this.
-ENGINE_VERSION = "1.4.0"
+ENGINE_VERSION = "1.4.1"
 
 _RELEASES = "https://github.com/yt-dlp/yt-dlp/releases"
 _API_LATEST = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
-_TIMEOUT = 25
+_TIMEOUT = 20
 # Total time one extraction (all YouTube clients together) may take before the user gets a reason instead of a spinner.
 _EXTRACT_BUDGET = 150
 # Fragments of HLS/DASH streams fetched at once; yt-dlp ignores this for plain single-file downloads.
@@ -302,16 +302,14 @@ def _opts(extra=None, lg=None):
         "no_warnings": True,
         "noplaylist": True,
         "socket_timeout": _TIMEOUT,
-        "retries": 3,
-        "fragment_retries": 5,
+        "retries": 2,
+        "fragment_retries": 3,
         "extractor_retries": 2,
         "concurrent_fragment_downloads": _FRAGMENTS,
         "continuedl": True,
         "restrictfilenames": True,
         "nopart": False,
         "noprogress": True,
-        # Arbitrary web pages are not a supported source, so an unknown link fails at once with "unsupported".
-        "allowed_extractors": ["default", "-generic"],
     }
     if _qjs_path:
         # YouTube's signature and n-parameter challenges are solved by yt-dlp-ejs running inside QuickJS.
@@ -377,10 +375,14 @@ def info(url, lg):
     extra = {"skip_download": True, "extract_flat": "in_playlist"}
     if item:
         extra.update({"noplaylist": False, "playlist_items": item})
-    with yt_dlp.YoutubeDL(_opts(extra, lg)) as ydl:
-        data = ydl.extract_info(base, download=False)
-    if not item and data.get("_type") != "playlist" and data.get("formats"):
-        _cache_put(base, None, data)
+    # Reuse the exact metadata already fetched for this URL; this avoids a second
+    # network extraction when the user reopens a link or proceeds from preview.
+    data = None if item else _cache_get(base, None)
+    if data is None:
+        with yt_dlp.YoutubeDL(_opts(extra, lg)) as ydl:
+            data = ydl.extract_info(base, download=False)
+        if not item and data.get("_type") != "playlist" and data.get("formats"):
+            _cache_put(base, None, data)
     if data.get("_type") == "playlist" and not item:
         entries = [e for e in (data.get("entries") or []) if e]
         if len(entries) > 1:
