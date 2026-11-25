@@ -156,14 +156,14 @@ class _Collect:
         lines = self.lines[-10:]
         safe = []
         for line in lines:
-            line = re.sub(r"https?://\\S+", "<url>", line)
+            line = re.sub(r"https?://\S+", "<url>", line)
             line = re.sub(
-                r"(?i)\\b(cookie|authorization|token|signature|sig|key|auth|expires)=([^&\\s]+)",
-                r"\\1=<redacted>", line,
+                r"(?i)\b(cookie|authorization|token|signature|sig|key|auth|expires)=([^&\s]+)",
+                r"\1=<redacted>", line,
             )
-            line = re.sub(r"/(?:data|storage|sdcard)/\\S+", "<path>", line)
+            line = re.sub(r"/(?:data|storage|sdcard)/\S+", "<path>", line)
             safe.append(line[:180])
-        return "\\n".join(safe)[-1400:]
+        return "\n".join(safe)[-1400:]
 
 
 def _runtime_summary():
