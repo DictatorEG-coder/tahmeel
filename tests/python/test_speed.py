@@ -85,3 +85,13 @@ def test_extraction_budget_gives_a_reason(tmp_path):
     finally:
         engine._EXTRACT_BUDGET = old
     assert '"code": "network"' in out and "took too long" in out
+
+
+def test_download_idle_timeout_is_bounded():
+    try:
+        engine._check_download_idle(time.monotonic() - engine._DOWNLOAD_IDLE_TIMEOUT - 1)
+    except engine.EngineError as error:
+        assert error.code == "network"
+        assert "stalled" in error.message
+    else:
+        raise AssertionError("stalled downloads must fail instead of waiting indefinitely")
