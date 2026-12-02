@@ -4,7 +4,7 @@
 #   tools/release.sh "release notes in Arabic" [--publish]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-REPO=YOUR_GITHUB_USER/tahmeel
+REPO=DictatorEG-coder/tahmeel
 NOTES="${1:?release notes required}"
 PUBLISH="${2:-}"
 VERSION=$(grep -E '^version:' "$ROOT/pubspec.yaml" | sed -E 's/version: ([0-9.]+)\+([0-9]+)/\1/')
