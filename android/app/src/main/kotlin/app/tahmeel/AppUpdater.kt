@@ -14,12 +14,16 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-// Checks versioned GitHub Releases and verifies an APK before handing it to Android's package installer.
+// Reads the central Dictator manifest and verifies the APK before Android's package installer opens it.
 object AppUpdater {
-    private const val MANIFEST = "https://github.com/DictatorEG-coder/tahmeel/releases/latest/download/update.json"
+    private const val MANIFEST =
+        "https://raw.githubusercontent.com/DictatorEG-coder/Dictator-Updates/main/apps/tahmeel/stable.json"
+    private const val APP_KEY = "tahmeel"
+    private const val RELEASE_PATH_PREFIX = "/DictatorEG-coder/Dictator-Updates/releases/download/tahmeel-v"
     private const val DAY_MS = 24L * 60 * 60 * 1000
     private const val MAX_APK_BYTES = 250L * 1024 * 1024
     private val hashPattern = Regex("^[a-fA-F0-9]{64}$")
+    private val versionPattern = Regex("^[0-9]+(?:\\.[0-9]+){1,3}$")
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("updates", Context.MODE_PRIVATE)
 
@@ -32,16 +36,26 @@ object AppUpdater {
         }
 
     private fun valid(json: JSONObject, ctx: Context): Boolean {
-        val build = json.optLong("build", -1)
-        val version = json.optString("version")
-        val size = json.optLong("size", -1)
-        val hash = json.optString("sha256")
-        val apk = runCatching { Uri.parse(json.optString("apk")) }.getOrNull() ?: return false
-        return build > PyBridge.appBuild(ctx) &&
-            version.matches(Regex("^[0-9]+(?:\\.[0-9]+){1,3}$")) &&
+        if (!json.optBoolean("published", false)) return false
+        if (json.optInt("schemaVersion", -1) != 1) return false
+        if (json.optString("appId") != APP_KEY) return false
+        if (json.optString("packageName") != ctx.packageName) return false
+
+        val build = json.optLong("versionCode", -1)
+        val currentBuild = PyBridge.appBuild(ctx)
+        val minimumBuild = json.optLong("minimumSupportedVersionCode", -1)
+        val version = json.optString("latestVersion")
+        val release = json.optJSONObject("apk") ?: return false
+        val size = release.optLong("sizeBytes", -1)
+        val hash = release.optString("sha256")
+        val apk = runCatching { Uri.parse(release.optString("url")) }.getOrNull() ?: return false
+
+        return build > currentBuild &&
+            minimumBuild in 1..build && currentBuild >= minimumBuild &&
+            versionPattern.matches(version) &&
             size in 1..MAX_APK_BYTES && hashPattern.matches(hash) &&
             apk.scheme == "https" && apk.host == "github.com" &&
-            apk.path.orEmpty().startsWith("/DictatorEG-coder/tahmeel/releases/download/v")
+            apk.path.orEmpty().startsWith(RELEASE_PATH_PREFIX)
     }
 
     /** The pending update, if a valid newer version was seen. */
@@ -68,14 +82,15 @@ object AppUpdater {
     /** Downloads, checks size/hash/package/version, then asks Android to install the APK. */
     fun install(ctx: Context): String {
         val update = available(ctx) ?: check(ctx) ?: return "no_update"
-        val apkUrl = update.getString("apk")
+        val release = update.getJSONObject("apk")
+        val apkUrl = release.getString("url")
         val folder = File(ctx.cacheDir, "updates").apply { mkdirs() }
         val apk = File(folder, "tahmeel-update.apk")
         val temp = File(folder, "tahmeel-update.apk.part")
         val conn = open(apkUrl)
         try {
             if (conn.responseCode != HttpURLConnection.HTTP_OK) return "download_failed"
-            val expectedSize = update.getLong("size")
+            val expectedSize = release.getLong("sizeBytes")
             if (conn.contentLengthLong > 0 && conn.contentLengthLong != expectedSize) return "size_mismatch"
             var count = 0L
             val digest = MessageDigest.getInstance("SHA-256")
@@ -95,7 +110,7 @@ object AppUpdater {
             }
             if (count != expectedSize) return "size_mismatch"
             val actualHash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-            if (!actualHash.equals(update.getString("sha256"), ignoreCase = true)) return "hash_mismatch"
+            if (!actualHash.equals(release.getString("sha256"), ignoreCase = true)) return "hash_mismatch"
             if (apk.exists() && !apk.delete()) return "download_failed"
             if (!temp.renameTo(apk)) return "download_failed"
         } catch (e: Exception) {
@@ -108,8 +123,8 @@ object AppUpdater {
 
         val info = ctx.packageManager.getPackageArchiveInfo(apk.absolutePath, 0) ?: return "invalid_apk"
         if (info.packageName != ctx.packageName ||
-            info.longVersionCode != update.getLong("build") ||
-            info.versionName != update.getString("version")) return "package_mismatch"
+            info.longVersionCode != update.getLong("versionCode") ||
+            info.versionName != update.getString("latestVersion")) return "package_mismatch"
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ctx.packageManager.canRequestPackageInstalls()) {
             val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))
