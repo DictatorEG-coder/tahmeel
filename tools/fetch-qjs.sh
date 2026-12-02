@@ -9,7 +9,8 @@ mkdir -p "$(dirname "$DEST")"
 if [ -f "$DEST" ] && [ "$(sha256sum "$DEST" | cut -d' ' -f1)" = "$SHA256" ]; then exit 0; fi
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-curl -fsSL -o "$TMP/qjs" "https://github.com/quickjs-ng/quickjs/releases/download/$VERSION/qjs-linux-aarch64"
+curl -fsSL --connect-timeout 15 --max-time 120 --retry 2 --retry-all-errors --retry-delay 2 \\
+  -o "$TMP/qjs" "https://github.com/quickjs-ng/quickjs/releases/download/$VERSION/qjs-linux-aarch64"
 echo "$SHA256  $TMP/qjs" | sha256sum -c - >/dev/null
 install -m 755 "$TMP/qjs" "$DEST"
 echo "qjs $VERSION ready at $DEST"
