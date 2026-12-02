@@ -1,5 +1,6 @@
 package app.tahmeel
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -85,9 +86,21 @@ class DownloadService : Service() {
         super.onDestroy()
     }
 
-    private fun limit(): Int =
-        (getSharedPreferences("app", Context.MODE_PRIVATE).getString("max_concurrent", null)?.toIntOrNull() ?: DEFAULT_LIMIT)
+    // Respect the device's memory class instead of blindly running four Python/yt-dlp jobs.
+    // User preference is an upper bound; low-RAM devices are always kept to one worker.
+    private fun limit(): Int {
+        val requested = (getSharedPreferences("app", Context.MODE_PRIVATE)
+            .getString("max_concurrent", null)?.toIntOrNull() ?: DEFAULT_LIMIT)
             .coerceIn(1, MAX_LIMIT)
+        val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val deviceLimit = when {
+            activityManager == null -> 1
+            activityManager.isLowRamDevice || activityManager.memoryClass <= 256 -> 1
+            activityManager.memoryClass <= 384 -> 2
+            else -> MAX_LIMIT
+        }
+        return minOf(requested, deviceLimit)
+    }
 
     private fun drain() {
         while (!timedOut.get()) {
