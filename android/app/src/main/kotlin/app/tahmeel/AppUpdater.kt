@@ -1,15 +1,26 @@
 package app.tahmeel
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.util.Log
+import androidx.core.content.FileProvider
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
-// Looks up the latest GitHub release so Settings can show when a newer version exists. Installing is left to the user.
+// Checks versioned GitHub Releases and verifies an APK before handing it to Android's package installer.
 object AppUpdater {
     private const val MANIFEST = "https://github.com/DictatorEG-coder/tahmeel/releases/latest/download/update.json"
     private const val DAY_MS = 24L * 60 * 60 * 1000
+    private const val MAX_APK_BYTES = 250L * 1024 * 1024
+    private val hashPattern = Regex("^[a-fA-F0-9]{64}$")
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("updates", Context.MODE_PRIVATE)
 
@@ -17,26 +28,102 @@ object AppUpdater {
         (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000
             readTimeout = 30_000
+            instanceFollowRedirects = true
             setRequestProperty("User-Agent", "tahmeel")
         }
 
-    /** The pending update, if one newer than this build was seen. */
+    private fun valid(json: JSONObject, ctx: Context): Boolean {
+        val build = json.optLong("build", -1)
+        val version = json.optString("version")
+        val size = json.optLong("size", -1)
+        val hash = json.optString("sha256")
+        val apk = runCatching { Uri.parse(json.optString("apk")) }.getOrNull() ?: return false
+        return build > PyBridge.appBuild(ctx) &&
+            version.matches(Regex("^[0-9]+(?:\\.[0-9]+){1,3}$")) &&
+            size in 1..MAX_APK_BYTES && hashPattern.matches(hash) &&
+            apk.scheme == "https" && apk.host == "github.com" &&
+            apk.path.orEmpty().startsWith("/DictatorEG-coder/tahmeel/releases/download/v")
+    }
+
+    /** The pending update, if a valid newer version was seen. */
     fun available(ctx: Context): JSONObject? {
         val raw = prefs(ctx).getString("manifest", null) ?: return null
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: return null
-        return if (json.optLong("build") > PyBridge.appBuild(ctx)) json else null
+        return if (valid(json, ctx)) json else null
     }
 
     fun check(ctx: Context): JSONObject? {
         val conn = open(MANIFEST)
         try {
-            if (conn.responseCode != 200) return available(ctx)
-            val json = JSONObject(conn.inputStream.bufferedReader().readText())
-            prefs(ctx).edit().putString("manifest", json.toString()).putLong("checked_at", System.currentTimeMillis()).apply()
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) return available(ctx)
+            val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+            if (!valid(json, ctx)) return available(ctx)
+            prefs(ctx).edit().putString("manifest", json.toString())
+                .putLong("checked_at", System.currentTimeMillis()).apply()
         } finally {
             conn.disconnect()
         }
         return available(ctx)
+    }
+
+    /** Downloads, checks size/hash/package/version, then asks Android to install the APK. */
+    fun install(ctx: Context): String {
+        val update = available(ctx) ?: check(ctx) ?: return "no_update"
+        val apkUrl = update.getString("apk")
+        val folder = File(ctx.cacheDir, "updates").apply { mkdirs() }
+        val apk = File(folder, "tahmeel-update.apk")
+        val temp = File(folder, "tahmeel-update.apk.part")
+        val conn = open(apkUrl)
+        try {
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) return "download_failed"
+            val expectedSize = update.getLong("size")
+            if (conn.contentLengthLong > 0 && conn.contentLengthLong != expectedSize) return "size_mismatch"
+            var count = 0L
+            val digest = MessageDigest.getInstance("SHA-256")
+            conn.inputStream.use { input ->
+                FileOutputStream(temp).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        count += read
+                        if (count > MAX_APK_BYTES || count > expectedSize) return "size_mismatch"
+                        digest.update(buffer, 0, read)
+                        output.write(buffer, 0, read)
+                    }
+                    output.fd.sync()
+                }
+            }
+            if (count != expectedSize) return "size_mismatch"
+            val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+            if (!actualHash.equals(update.getString("sha256"), ignoreCase = true)) return "hash_mismatch"
+            if (!temp.renameTo(apk)) return "download_failed"
+        } catch (e: Exception) {
+            Log.w("Tahmeel", "APK update download failed", e)
+            return "download_failed"
+        } finally {
+            conn.disconnect()
+            temp.delete()
+        }
+
+        val info = ctx.packageManager.getPackageArchiveInfo(apk.absolutePath, 0) ?: return "invalid_apk"
+        if (info.packageName != ctx.packageName ||
+            info.longVersionCode != update.getLong("build") ||
+            info.versionName != update.getString("version")) return "package_mismatch"
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ctx.packageManager.canRequestPackageInstalls()) {
+            val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(settings)
+            return "permission_required"
+        }
+
+        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", apk)
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(intent)
+        return "started"
     }
 
     fun maybeCheck(ctx: Context) {
