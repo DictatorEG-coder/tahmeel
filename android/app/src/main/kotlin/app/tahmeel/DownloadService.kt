@@ -123,6 +123,7 @@ class DownloadService : Service() {
         val outDir = File(filesDir, "download-work/${row.id}")
         var lastPush = 0L
         var preservePartial = false
+        var downloadCompleted = false
         try {
             notifyProgress(row)
             val res = PyBridge.download(this, row.url, row.optionId, outDir.path, DownloadProgress { percent, speed ->
@@ -137,6 +138,7 @@ class DownloadService : Service() {
                 }
                 flag.get()
             })
+            downloadCompleted = true
             when {
                 flag.get() || res.optString("code") == "canceled" ->
                     store.finish(row.id, if (timedOut.get()) "failed" else "canceled", error = if (timedOut.get()) "timeout" else null)
@@ -158,9 +160,12 @@ class DownloadService : Service() {
             }
         } catch (e: Throwable) {
             Log.e(TAG, "download ${row.id} failed", e)
-            preservePartial = e is java.io.IOException
+            preservePartial = e is java.io.IOException && !downloadCompleted
+            val errorCode = if (e is java.io.IOException) {
+                if (downloadCompleted) "save" else "network"
+            } else "unknown"
             store.finish(
-                row.id, "failed", error = if (e is java.io.IOException) "network" else "unknown",
+                row.id, "failed", error = errorCode,
                 detail = scrub(describe(e))
             )
         } finally {
