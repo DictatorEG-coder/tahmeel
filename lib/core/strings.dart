@@ -72,6 +72,10 @@ class S {
   static const channelJoin = 'انضم إلى قناتنا لمزيد من التطبيقات';
   static const channelUrl = 'https://t.me/Dictator_channel2';
   static String newVersion(String v) => 'نسخة جديدة $v متاحة';
+  static const installUpdate = 'تنزيل وتثبيت التحديث';
+  static const updatePermission = 'اسمح للتطبيق بتثبيت التطبيقات ثم اضغط التثبيت مرة أخرى';
+  static const updateFailed = 'تعذّر تنزيل التحديث أو التحقق منه';
+  static const updateStarting = 'جارٍ فتح مثبت تحديث التطبيق';
   static String versionLabel(String v) => 'الإصدار $v';
   static const sectionAbout = 'عن التطبيق';
   static const aboutPrivacy =
