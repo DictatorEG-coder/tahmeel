@@ -100,8 +100,9 @@ def test_download_idle_timeout_is_bounded():
         raise AssertionError("stalled downloads must fail instead of waiting indefinitely")
 
 
-def test_all_ytdlp_requests_use_browser_impersonation():
+def test_all_ytdlp_requests_use_browser_impersonation_when_available(monkeypatch):
     _install()
+    monkeypatch.setattr(engine, "_curl_cffi_available", lambda: True)
     engine.info("https://example.com/impersonation")
     assert FakeYDL.last_opts["impersonate"] == "chrome"
 
