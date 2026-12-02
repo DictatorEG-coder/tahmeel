@@ -57,3 +57,12 @@ Result: engine and Flutter jobs passed; Android debug build failed at Kotlin com
 - Hardened finalization: the engine result must contain one or two output files; each file must exist, be non-empty, and resolve inside that download's private work directory. A missing, empty, or out-of-directory output is rejected as an output error. Muxed output is checked before saving.
 - These changes are committed on the working branch, but have **not** yet been compiled or run through CI. No Android build pass is claimed.
 - The app's UI does not offer deletion for running downloads; batch deletion also excludes running rows. The existing delete path for non-running rows therefore remains unchanged in this audit.
+
+
+## Device report — 2026-12-03
+
+- User tested Facebook, TikTok, and YouTube links on the first ARM64 debug APK. The supplied TikTok diagnostic showed `Impersonate target "chrome" is not available`; the UI also mislabeled this as a private/login-required video.
+- Inspection confirmed the app unconditionally forced Chrome impersonation for all extractors. CI installed `curl-cffi==0.16.4b1` for Android and the APK contains the package/native wrapper, but the device's native import/probe failed. Exact linker failure needs the complete on-device diagnostic.
+- Working-branch fix: runtime-probe curl-cffi once; enable Chrome impersonation only when the native transport is actually usable. If unavailable, allow yt-dlp's default transport to run. Classify this failure as `runtime`, not `private`.
+- Regression tests added for both transport paths and error classification. Engine version: 1.4.4.
+- Automated and device status for this fix: pending CI and a second physical-device test. Facebook and YouTube exact per-link outcomes were not included in the report, so they remain unclassified.
