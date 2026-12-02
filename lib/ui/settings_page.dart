@@ -132,13 +132,17 @@ class _SettingsPageState extends State<SettingsPage> {
       switch (result) {
         case 'started':
           _toast(S.updateStarting);
+          break;
         case 'permission_required':
           _toast(S.updatePermission);
+          break;
         case 'no_update':
           setState(() => _newVersion = null);
           _toast(S.upToDate);
+          break;
         default:
           _toast(S.updateFailed);
+          break;
       }
     } catch (_) {
       if (mounted) _toast(S.updateFailed);
