@@ -79,7 +79,7 @@ Base branch: main
 
 - Created branch `dictator/stability-feature-foundation` from `main`.
 - Confirmed GitHub write access.
-- Working-branch changes so far: corrected the updater repository URL; capped concurrent downloads according to Android low-RAM/memory class; moved active download work files from evictable cache to private persistent storage; retained partial files on transient network/timeout failures; removed partial files when history rows are deleted; added `docs/DEVICE_COMPATIBILITY.md`.
+- Working-branch changes so far: corrected the updater repository URL; capped concurrent downloads according to Android low-RAM/memory class; moved active download work files from evictable cache to private persistent storage; retained partial files on transient network/timeout failures while distinguishing media-save errors; removed partial files when history rows are deleted; capped native engine-channel worker threads; documented adaptive concurrency and recovery behavior in `docs/SPEC.md` and `docs/DEVICE_COMPATIBILITY.md`.
 - Automated compilation/tests and physical-device tests have not yet been run for these changes. No feature is marked compiled or device-tested in this session.
 - Last verified base remote state: `main` at commit `f66c725fdd6ad367a4171a127f8ab0d1fecac04e`.
 - Next action: run CI on the working branch, fix any failures, then implement the remaining P0 update flow and test it before feature expansion.
