@@ -44,11 +44,14 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
             val id = intent.getStringExtra(EXTRA_ID)
-            if (id != null && cancels[id] != null) {
-                cancels[id]?.set(true)
-                // The engine may sit in a network call for a while before it sees the flag; the row reads canceled right away.
-                store.finish(id, "canceled")
-                Events.changed(id)
+            if (id != null) {
+                val accepted = synchronized(lock) {
+                    val flag = cancels[id] ?: return@synchronized false
+                    flag.set(true)
+                    store.requestCancel(id)
+                    true
+                }
+                if (accepted) Events.changed(id)
             }
             return START_NOT_STICKY
         }
@@ -104,27 +107,37 @@ class DownloadService : Service() {
 
     private fun drain() {
         while (!timedOut.get()) {
-            val row = synchronized(lock) {
+            val task = synchronized(lock) {
                 // A lowered limit lets extra workers retire after their current download.
                 val next = if (workers > limit()) null else store.claimNext()
-                if (next == null) workers--
-                next
+                if (next == null) {
+                    workers--
+                    null
+                } else {
+                    // Register cancellation atomically with claiming the row. This closes the
+                    // small window where the UI could cancel a running row before its flag existed.
+                    val flag = AtomicBoolean(false)
+                    cancels[next.id] = flag
+                    next to flag
+                }
             } ?: return
-            Events.changed(row.id)
-            run(row)
+            Events.changed(task.first.id)
+            run(task.first, task.second)
         }
         synchronized(lock) { workers-- }
     }
 
-    private fun run(row: Row) {
-        val flag = AtomicBoolean(false)
-        cancels[row.id] = flag
+    private fun run(row: Row, flag: AtomicBoolean) {
         percents[row.id] = 0
         val outDir = File(filesDir, "download-work/${row.id}")
         var lastPush = 0L
         var preservePartial = false
         var downloadCompleted = false
         try {
+            if (flag.get()) {
+                store.finish(row.id, "canceled")
+                return
+            }
             notifyProgress(row)
             val res = PyBridge.download(this, row.url, row.optionId, outDir.path, DownloadProgress { percent, speed ->
                 if (percent < 0) return@DownloadProgress flag.get()
@@ -139,8 +152,15 @@ class DownloadService : Service() {
                 flag.get()
             })
             downloadCompleted = true
+            // Decide whether cancellation won before releasing the row for finalization.
+            // Once the flag is removed, a later cancel tap cannot race with saving the completed file.
+            val canceled = synchronized(lock) {
+                val requested = flag.get() || res.optString("code") == "canceled"
+                if (!requested) cancels.remove(row.id, flag)
+                requested
+            }
             when {
-                flag.get() || res.optString("code") == "canceled" ->
+                canceled ->
                     store.finish(row.id, if (timedOut.get()) "failed" else "canceled", error = if (timedOut.get()) "timeout" else null)
                 !res.optBoolean("ok") -> {
                     val code = res.optString("code", "unknown")
@@ -160,16 +180,25 @@ class DownloadService : Service() {
             }
         } catch (e: Throwable) {
             Log.e(TAG, "download ${row.id} failed", e)
-            preservePartial = e is java.io.IOException && !downloadCompleted
-            val errorCode = if (e is java.io.IOException) {
-                if (downloadCompleted) "save" else "network"
-            } else "unknown"
-            store.finish(
-                row.id, "failed", error = errorCode,
-                detail = scrub(describe(e))
-            )
+            val canceled = synchronized(lock) {
+                val requested = flag.get()
+                if (!requested) cancels.remove(row.id, flag)
+                requested
+            }
+            if (canceled) {
+                store.finish(row.id, if (timedOut.get()) "failed" else "canceled", error = if (timedOut.get()) "timeout" else null)
+            } else {
+                preservePartial = e is java.io.IOException && !downloadCompleted
+                val errorCode = if (e is java.io.IOException) {
+                    if (downloadCompleted) "save" else "network"
+                } else "unknown"
+                store.finish(
+                    row.id, "failed", error = errorCode,
+                    detail = scrub(describe(e))
+                )
+            }
         } finally {
-            cancels.remove(row.id)
+            synchronized(lock) { cancels.remove(row.id, flag) }
             percents.remove(row.id)
             if (!preservePartial) outDir.deleteRecursively()
             Events.changed(row.id)
