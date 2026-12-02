@@ -2,7 +2,6 @@ package app.tahmeel
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -95,8 +94,9 @@ object AppUpdater {
                 }
             }
             if (count != expectedSize) return "size_mismatch"
-            val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+            val actualHash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
             if (!actualHash.equals(update.getString("sha256"), ignoreCase = true)) return "hash_mismatch"
+            if (apk.exists() && !apk.delete()) return "download_failed"
             if (!temp.renameTo(apk)) return "download_failed"
         } catch (e: Exception) {
             Log.w("Tahmeel", "APK update download failed", e)
