@@ -53,6 +53,11 @@ android {
     }
 
     buildTypes {
+        // Keep CI/device-test builds side-by-side with the installed production app.
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             signingConfig = signingConfigs.getByName("release")
             // R8 renamed ProgressCallback.onProgress, so Python could no longer find it and every download died.
