@@ -52,6 +52,7 @@ Result: engine and Flutter jobs passed; Android debug build failed at Kotlin com
 ## Additional service audit — 2026-12-02
 
 - Hardened service teardown: when the service is destroyed, active engine callbacks are signaled to cancel and the executor is shut down so queued workers do not begin new downloads. Active worker wrappers remain responsible for completing their state transition and temporary-directory cleanup.
+- Android dataSync foreground-service timeout now signals cancellation and calls `stopSelf(startId)` promptly, as required for the platform timeout callback; workers then unwind and record timeout failure.
 - Fixed the idle cancel-command lifecycle: a standalone cancel intent now stops a newly created service instance when no download workers are pending, without stopping a service that still owns active workers.
 - Hardened finalization: the engine result must contain one or two output files; each file must exist, be non-empty, and resolve inside that download's private work directory. A missing, empty, or out-of-directory output is rejected as an output error. Muxed output is checked before saving.
 - These changes are committed on the working branch, but have **not** yet been compiled or run through CI. No Android build pass is claimed.
