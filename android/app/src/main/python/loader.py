@@ -14,7 +14,7 @@ import urllib.request
 PUBLIC_KEY = """-----BEGIN PUBLIC KEY-----
 REPLACE_WITH_YOUR_OWN_ED25519_PUBLIC_KEY
 -----END PUBLIC KEY-----"""
-UPDATE_BASE = "https://github.com/YOUR_GITHUB_USER/tahmeel/releases/latest/download/"
+UPDATE_BASE = "https://github.com/DictatorEG-coder/tahmeel/releases/latest/download/"
 _TIMEOUT = 25
 _module = None
 _note = "not loaded"
