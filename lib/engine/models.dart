@@ -88,7 +88,7 @@ class DownloadItem {
   final int createdAt;
   final double percent, speed;
 
-  bool get isRunning => status == 'running' || status == 'queued';
+  bool get isRunning => status == 'running' || status == 'canceling' || status == 'queued';
   bool get isDone => status == 'done';
   bool get isFailed => status == 'failed' || status == 'canceled';
 
