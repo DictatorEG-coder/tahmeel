@@ -72,7 +72,7 @@ class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "downloads
 
     fun runningInBatch(batchId: String): List<String> {
         val ids = mutableListOf<String>()
-        readableDatabase.rawQuery("SELECT id FROM downloads WHERE batch_id=? AND status='running'", arrayOf(batchId)).use { c ->
+        readableDatabase.rawQuery("SELECT id FROM downloads WHERE batch_id=? AND status IN ('running','canceling')", arrayOf(batchId)).use { c ->
             while (c.moveToNext()) ids.add(c.getString(0))
         }
         return ids
@@ -121,6 +121,10 @@ class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "downloads
         }, "id=?", arrayOf(id))
     }
 
+    fun requestCancel(id: String): Boolean = writableDatabase.update(ContentValues().apply {
+        put("status", "canceling"); put("updated_at", System.currentTimeMillis())
+    }, "id=? AND status='running'", arrayOf(id)) == 1
+
     fun requeue(id: String): Boolean = writableDatabase.update("downloads", ContentValues().apply {
         put("status", "queued"); put("percent", 0.0); put("speed", 0.0); putNull("error"); putNull("detail")
         put("created_at", System.currentTimeMillis()); put("updated_at", System.currentTimeMillis())
@@ -145,9 +149,15 @@ class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "downloads
 
     // A process that died mid-download leaves rows marked running; nothing is working on them anymore.
     fun failInterrupted() {
+        val now = System.currentTimeMillis()
+        // A cancellation requested before process death is complete, not a failed download.
+        writableDatabase.update("downloads", ContentValues().apply {
+            put("status", "canceled"); putNull("error"); putNull("detail"); put("speed", 0.0)
+            put("updated_at", now)
+        }, "status='canceling'", null)
         writableDatabase.update("downloads", ContentValues().apply {
             put("status", "failed"); put("error", "interrupted"); put("detail", "process ended while downloading"); put("speed", 0.0)
-            put("updated_at", System.currentTimeMillis())
+            put("updated_at", now)
         }, "status='running'", null)
     }
 
