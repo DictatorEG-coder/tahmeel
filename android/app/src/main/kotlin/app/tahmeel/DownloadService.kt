@@ -120,8 +120,9 @@ class DownloadService : Service() {
         val flag = AtomicBoolean(false)
         cancels[row.id] = flag
         percents[row.id] = 0
-        val outDir = File(cacheDir, "dl/${row.id}")
+        val outDir = File(filesDir, "download-work/${row.id}")
         var lastPush = 0L
+        var preservePartial = false
         try {
             notifyProgress(row)
             val res = PyBridge.download(this, row.url, row.optionId, outDir.path, DownloadProgress { percent, speed ->
@@ -140,6 +141,9 @@ class DownloadService : Service() {
                 flag.get() || res.optString("code") == "canceled" ->
                     store.finish(row.id, if (timedOut.get()) "failed" else "canceled", error = if (timedOut.get()) "timeout" else null)
                 !res.optBoolean("ok") -> {
+                    val code = res.optString("code", "unknown")
+                    // Keep yt-dlp .part files only for transient network failures so Retry can resume.
+                    preservePartial = code == "network" || code == "timeout"
                     val diagnostic = res.optString("diagnostic").takeIf { it.isNotBlank() && it != "null" }
                     val detail = buildString {
                         append(res.optString("message", "download failed"))
@@ -148,20 +152,21 @@ class DownloadService : Service() {
                         if (runtime != null) append("\n").append(runtime)
                     }
                     Log.e(TAG, "download " + row.id + " failed: " + scrub(detail))
-                    store.finish(row.id, "failed", error = res.optString("code", "unknown"), detail = scrub(detail))
+                    store.finish(row.id, "failed", error = code, detail = scrub(detail))
                 }
                 else -> finalize(row, res, outDir)
             }
         } catch (e: Throwable) {
             Log.e(TAG, "download ${row.id} failed", e)
+            preservePartial = e is java.io.IOException
             store.finish(
-                row.id, "failed", error = if (e is java.io.IOException) "save" else "unknown",
+                row.id, "failed", error = if (e is java.io.IOException) "network" else "unknown",
                 detail = scrub(describe(e))
             )
         } finally {
             cancels.remove(row.id)
             percents.remove(row.id)
-            outDir.deleteRecursively()
+            if (!preservePartial) outDir.deleteRecursively()
             Events.changed(row.id)
         }
     }
