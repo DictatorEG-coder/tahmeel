@@ -83,8 +83,11 @@ class DownloadService : Service() {
 
     // Android 15 limits dataSync services to 6h/day; stop promptly instead of being killed.
     override fun onTimeout(startId: Int, fgsType: Int) {
+        // Android requires a dataSync foreground service to stop promptly at its time limit.
+        // Signal cooperative cancellation first; workers persist their final state as they unwind.
         timedOut.set(true)
         cancels.values.forEach { it.set(true) }
+        stopSelf(startId)
     }
 
     override fun onDestroy() {
