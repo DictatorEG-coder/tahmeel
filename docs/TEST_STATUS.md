@@ -4,8 +4,9 @@ A CI pass proves only the listed automated checks/build. It does not prove behav
 
 ## Latest source validation
 
-CI run: [46937745281](https://github.com/DictatorEG-coder/tahmeel/actions/runs/46937745281)  
-Source commit: `081e8b8718e3b88575b3f084f7c07f04b79e6644`
+Latest CI run: [46938340047](https://github.com/DictatorEG-coder/tahmeel/actions/runs/46938340047)  
+Source commit: `7179389b8b8db2a97845e0f1aae6478e5cb8b8df`  
+Result: engine and Flutter jobs passed; Android debug build failed at Kotlin compilation because `Store.requestCancel` called the wrong SQLite `update` overload. Fixed on the working branch in commit `99b99cb21afb62585602718bb09069473fe0f56b`; rerun is pending.
 
 | Check | Status | Evidence / limitation |
 |---|---|---|
@@ -13,7 +14,7 @@ Source commit: `081e8b8718e3b88575b3f084f7c07f04b79e6644`
 | Dart formatting | Passed | `dart format lib test` succeeded in CI |
 | Flutter analyze | Passed | `flutter analyze` succeeded in CI |
 | Flutter tests | Passed | `flutter test` succeeded in CI |
-| Android ARM64 debug build | Pending at last check | The Android job had not completed; do not treat as passed |
+| Android ARM64 debug build | Failed, then source fix committed | Latest failure was a Kotlin overload mismatch in `Store.requestCancel`; fixed by supplying the `downloads` table name. Awaiting a new CI build before marking passed |
 | Android release build | Not run | Requires the original signing key and release configuration |
 | Physical-device tests | Not run | Requires real Android devices and network/source testing |
 
