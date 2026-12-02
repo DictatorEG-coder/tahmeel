@@ -13,6 +13,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
 
@@ -154,6 +155,7 @@ class EngineChannel(
                 if (row != null && row.optString("status") == "done") {
                     row.optString("path").takeIf { it.isNotEmpty() && it != "null" }?.let { MediaSaver.delete(ctx, it) }
                 }
+                File(ctx.filesDir, "download-work/$id").deleteRecursively()
                 store.delete(id)
                 Events.changed(id)
                 true
@@ -164,6 +166,7 @@ class EngineChannel(
                     if (row != null && row.optString("status") == "done") {
                         row.optString("path").takeIf { it.isNotEmpty() && it != "null" }?.let { MediaSaver.delete(ctx, it) }
                     }
+                    File(ctx.filesDir, "download-work/$id").deleteRecursively()
                     store.delete(id)
                 }
                 Events.changed("many")
