@@ -264,7 +264,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                 ),
                 const SizedBox(height: 2),
                 _status(p, item),
-                if (item.status == 'running') ...[
+                if (item.status == 'running' || item.status == 'canceling') ...[
                   const SizedBox(height: 7),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(3),
@@ -330,6 +330,8 @@ class _DownloadsPageState extends State<DownloadsPage> {
       case 'running':
         final speed = formatSpeed(item.speed);
         return line(null, p.mute, [if (speed.isNotEmpty) speed, '${item.percent.round()}%'].join(' · '), ltr: true);
+      case 'canceling':
+        return line(Icons.hourglass_top_rounded, p.mute, S.cancelling);
       case 'queued':
         return line(Icons.schedule_rounded, p.mute, S.waiting);
       case 'done':
@@ -350,6 +352,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
         del,
       ];
     }
+    if (item.status == 'canceling') return const [];
     if (item.isFailed) {
       return [
         SoftButton(label: S.retry, icon: Icons.refresh_rounded, onTap: () => _api.retry(item.id)),
