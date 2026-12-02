@@ -14,7 +14,7 @@ class MainActivity : FlutterActivity() {
         val store = Store.get(this)
         if (!DownloadService.active.get()) store.failInterrupted()
         Executors.newSingleThreadExecutor().execute {
-            store.purgeExpired().forEach { File(cacheDir, "dl/$it").deleteRecursively() }
+            store.purgeExpired().forEach { File(filesDir, "download-work/$it").deleteRecursively() }
             if (store.hasQueued()) DownloadService.start(this)
             MediaSaver.purgeOldLogs(this)
             if (!BuildConfig.STORE) {
