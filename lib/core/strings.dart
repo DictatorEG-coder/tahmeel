@@ -18,6 +18,7 @@ class S {
   static const savedToGallery = 'تم الحفظ في المعرض';
   static const waiting = 'في الانتظار';
   static const canceled = 'أُلغي';
+  static const cancelling = 'جارٍ الإلغاء...';
   static const play = 'تشغيل';
   static const share = 'مشاركة';
   static const delete = 'حذف';
