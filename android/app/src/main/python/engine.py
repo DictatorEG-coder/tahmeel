@@ -18,7 +18,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 # Bumped whenever engine.py changes; signed engine updates only apply when newer than this.
-ENGINE_VERSION = "1.4.3"
+ENGINE_VERSION = "1.4.4"
 
 _RELEASES = "https://github.com/yt-dlp/yt-dlp/releases"
 _API_LATEST = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
@@ -35,6 +35,9 @@ _cache_lock = threading.Lock()
 _data_dir = None
 _qjs_path = None
 _store = False
+_curl_cffi_state = None
+_curl_cffi_error = None
+_curl_cffi_lock = threading.Lock()
 # Never offered: Spotify audio is protected, and yt-dlp search pseudo-links are not something a person pastes.
 _BLOCKED = ("spotify.com", "spotify.link", "ytsearch")
 # The Google Play build also refuses YouTube.
@@ -88,6 +91,8 @@ def _version():
 
 def _classify(message):
     low = message.lower()
+    if "impersonate target" in low or "curl_cffi" in low or "curl-cffi" in low:
+        return "runtime"
     if "unsupported url" in low or "no suitable extractor" in low:
         return "unsupported"
     if any(k in low for k in ("registered users", "log in", "login", "sign in", "private", "not available", "unavailable", "removed", "age-restricted", "confirm your age")):
@@ -169,6 +174,26 @@ class _Collect:
         return "\n".join(safe)[-1400:]
 
 
+def _curl_cffi_available():
+    """Probe Chrome impersonation once; a broken native wheel must not break every site."""
+    global _curl_cffi_state, _curl_cffi_error
+    if _curl_cffi_state is not None:
+        return _curl_cffi_state
+    with _curl_cffi_lock:
+        if _curl_cffi_state is not None:
+            return _curl_cffi_state
+        try:
+            from curl_cffi import requests
+            session = requests.Session(impersonate="chrome")
+            session.close()
+            _curl_cffi_state = True
+            _curl_cffi_error = None
+        except Exception as e:  # Android native-loader failures are possible even when the wheel is packaged.
+            _curl_cffi_state = False
+            _curl_cffi_error = f"{type(e).__name__}: {str(e)[:140]}"
+    return _curl_cffi_state
+
+
 def _runtime_summary():
     """Checks the actual bundled transport without making a network request."""
     parts = []
@@ -176,14 +201,14 @@ def _runtime_summary():
         parts.append(f"yt-dlp={_version()}")
     except Exception as e:
         parts.append(f"yt-dlp=unavailable ({type(e).__name__}: {str(e)[:100]})")
-    try:
-        import curl_cffi
-        from curl_cffi import requests
-        session = requests.Session(impersonate="chrome")
-        session.close()
-        parts.append(f"curl_cffi={getattr(curl_cffi, '__version__', 'installed')}; chrome=available")
-    except Exception as e:
-        parts.append(f"curl_cffi/chrome=unavailable ({type(e).__name__}: {str(e)[:140]})")
+    if _curl_cffi_available():
+        try:
+            import curl_cffi
+            parts.append(f"curl_cffi={getattr(curl_cffi, '__version__', 'installed')}; chrome=available")
+        except Exception:
+            parts.append("curl_cffi=available; chrome=available")
+    else:
+        parts.append(f"curl_cffi/chrome=unavailable ({_curl_cffi_error or 'probe failed'})")
     parts.append(f"quickjs={'available' if _qjs_path else 'unavailable'}")
     return "; ".join(parts)
 
@@ -345,10 +370,6 @@ def _opts(extra=None, lg=None):
         "no_warnings": True,
         "noplaylist": True,
         "socket_timeout": _TIMEOUT,
-        # curl_cffi is bundled for TLS/browser fingerprinting, but yt-dlp does not
-        # select it unless impersonation is explicitly requested. Without this,
-        # many sites reject the app's default urllib TLS fingerprint.
-        "impersonate": "chrome",
         "retries": 1,
         "fragment_retries": 2,
         "extractor_retries": 1,
@@ -358,6 +379,10 @@ def _opts(extra=None, lg=None):
         "nopart": False,
         "noprogress": True,
     }
+    # Never force impersonation when curl_cffi's Android native library cannot load.
+    # yt-dlp then falls back to its normal transport instead of failing before extraction.
+    if _curl_cffi_available():
+        opts["impersonate"] = "chrome"
     if _qjs_path:
         # YouTube's signature and n-parameter challenges are solved by yt-dlp-ejs running inside QuickJS.
         opts["js_runtimes"] = {"quickjs": {"path": _qjs_path}}
