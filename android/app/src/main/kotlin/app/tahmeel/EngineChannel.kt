@@ -144,6 +144,9 @@ class EngineChannel(
                 val json = if (call.argument<Boolean>("refresh") == true) AppUpdater.check(ctx) else AppUpdater.available(ctx)
                 json?.toString()
             }
+            "installUpdate" -> background(result) {
+                if (BuildConfig.STORE) "no_update" else AppUpdater.install(ctx)
+            }
             "list" -> background(result) { store.list().toString() }
             "cancel" -> background(result) {
                 val id = call.argument<String>("id")!!
