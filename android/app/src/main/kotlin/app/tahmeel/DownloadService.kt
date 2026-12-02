@@ -85,6 +85,10 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
+        // Do not let queued work start after the service is torn down. Active engine calls
+        // receive cancellation through their progress callback and clean their own work dirs.
+        timedOut.set(true)
+        cancels.values.forEach { it.set(true) }
         executor.shutdown()
         super.onDestroy()
     }
@@ -189,9 +193,11 @@ class DownloadService : Service() {
                 store.finish(row.id, if (timedOut.get()) "failed" else "canceled", error = if (timedOut.get()) "timeout" else null)
             } else {
                 preservePartial = e is java.io.IOException && !downloadCompleted
-                val errorCode = if (e is java.io.IOException) {
-                    if (downloadCompleted) "save" else "network"
-                } else "unknown"
+                val errorCode = when {
+                    e is InvalidOutputException -> "output"
+                    e is java.io.IOException -> if (downloadCompleted) "save" else "network"
+                    else -> "unknown"
+                }
                 store.finish(
                     row.id, "failed", error = errorCode,
                     detail = scrub(describe(e))
@@ -206,18 +212,33 @@ class DownloadService : Service() {
     }
 
     private fun finalize(row: Row, res: JSONObject, outDir: File) {
-        val files = res.getJSONArray("files").let { a -> List(a.length()) { File(a.getString(it)) } }
+        val root = outDir.canonicalFile
+        val entries = res.optJSONArray("files")
+            ?: throw InvalidOutputException("engine returned no output file list")
+        if (entries.length() !in 1..2) {
+            throw InvalidOutputException("engine returned an invalid number of output files")
+        }
+        val files = List(entries.length()) { index ->
+            val file = File(entries.getString(index)).canonicalFile
+            val rootPath = root.path + File.separator
+            if (!file.path.startsWith(rootPath) || !file.isFile || file.length() <= 0L) {
+                throw InvalidOutputException("engine returned a missing, empty, or out-of-workspace file")
+            }
+            file
+        }
         val audioOnly = res.optBoolean("audio_only")
         val needsMux = files.size >= 2 || Muxer.isMpegTs(files[0])
         val source = if (needsMux) {
             val merged = File(outDir, if (audioOnly) "merged.m4a" else "merged.mp4")
-            val t0 = System.currentTimeMillis()
             try {
                 Muxer.mux(files, merged)
             } catch (e: Throwable) {
                 Log.e(TAG, "merge ${row.id} failed", e)
                 store.finish(row.id, "failed", error = "merge", detail = scrub(describe(e)))
                 return
+            }
+            if (!merged.isFile || merged.length() <= 0L) {
+                throw InvalidOutputException("muxer produced no usable output")
             }
             merged
         } else files[0]
@@ -273,6 +294,8 @@ class DownloadService : Service() {
         this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
+
+    private class InvalidOutputException(message: String) : IllegalStateException(message)
 
     private fun describe(e: Throwable): String =
         (listOf(e.toString()) + e.stackTrace.take(4).map { "  at $it" }).joinToString("\n")
