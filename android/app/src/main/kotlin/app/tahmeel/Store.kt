@@ -121,7 +121,7 @@ class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "downloads
         }, "id=?", arrayOf(id))
     }
 
-    fun requestCancel(id: String): Boolean = writableDatabase.update(ContentValues().apply {
+    fun requestCancel(id: String): Boolean = writableDatabase.update("downloads", ContentValues().apply {
         put("status", "canceling"); put("updated_at", System.currentTimeMillis())
     }, "id=? AND status='running'", arrayOf(id)) == 1
 
