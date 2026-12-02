@@ -71,6 +71,9 @@ class EngineApi {
     return raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
   }
 
+  Future<String> installUpdate() async =>
+      await _channel.invokeMethod<String>('installUpdate') ?? 'download_failed';
+
   Future<List<DownloadItem>> list() async {
     final raw = await _channel.invokeMethod<String>('list');
     return (jsonDecode(raw!) as List).map((e) => DownloadItem.fromJson(e as Map<String, dynamic>)).toList();
