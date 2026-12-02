@@ -15,7 +15,10 @@ import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 // One channel implementation shared by the main app and the share sheet so both see the same SQLite store.
 class EngineChannel(
@@ -26,8 +29,11 @@ class EngineChannel(
 ) {
     private val ctx: Context = activity.applicationContext
     private val store = Store.get(ctx)
-    // Cap background engine/channel work; an unbounded cached pool can spawn many threads on rapid taps.
-    private val worker = Executors.newFixedThreadPool(3)
+    // Bound both active workers and queued work; a fixed pool alone still has an unbounded queue.
+    private val worker = ThreadPoolExecutor(
+        3, 3, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32),
+        ThreadPoolExecutor.AbortPolicy(),
+    )
     private val main = Handler(Looper.getMainLooper())
     private val channel = MethodChannel(messenger, "app.tahmeel/engine")
     private var pendingPick: MethodChannel.Result? = null
@@ -52,13 +58,17 @@ class EngineChannel(
                 waiting.success(null)
                 return
             }
-            worker.execute {
-                val answer = try {
-                    Tools.describe(Tools.info(ctx, picked)).put("uri", picked.toString()).toString()
-                } catch (e: Exception) {
-                    null
+            try {
+                worker.execute {
+                    val answer = try {
+                        Tools.describe(Tools.info(ctx, picked)).put("uri", picked.toString()).toString()
+                    } catch (e: Exception) {
+                        null
+                    }
+                    main.post { if (answer != null) waiting.success(answer) else waiting.error("unreadable", "unreadable media", null) }
                 }
-                main.post { if (answer != null) waiting.success(answer) else waiting.error("unreadable", "unreadable media", null) }
+            } catch (_: RejectedExecutionException) {
+                waiting.error("busy", "Too many background tasks; try again shortly", null)
             }
             return
         }
@@ -192,9 +202,13 @@ class EngineChannel(
             "toolRun" -> {
                 val args = call.arguments as Map<*, *>
                 toolCancel.set(false)
-                worker.execute {
-                    val answer = Tools.run(ctx, args, toolCancel) { push("toolProgress", it) }.toString()
-                    main.post { result.success(answer) }
+                try {
+                    worker.execute {
+                        val answer = Tools.run(ctx, args, toolCancel) { push("toolProgress", it) }.toString()
+                        main.post { result.success(answer) }
+                    }
+                } catch (_: RejectedExecutionException) {
+                    result.error("busy", "Too many background tasks; try again shortly", null)
                 }
             }
             "toolCancel" -> {
@@ -253,13 +267,17 @@ class EngineChannel(
     }
 
     private fun background(result: MethodChannel.Result, block: () -> Any?) {
-        worker.execute {
-            try {
-                val value = block()
-                main.post { result.success(value) }
-            } catch (e: Exception) {
-                main.post { result.error("native", e.message, null) }
+        try {
+            worker.execute {
+                try {
+                    val value = block()
+                    main.post { result.success(value) }
+                } catch (e: Exception) {
+                    main.post { result.error("native", e.message, null) }
+                }
             }
+        } catch (_: RejectedExecutionException) {
+            result.error("busy", "Too many background tasks; try again shortly", null)
         }
     }
 
