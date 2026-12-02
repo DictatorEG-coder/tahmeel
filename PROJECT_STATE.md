@@ -27,7 +27,7 @@ Base branch: main
 - Existing capabilities include link preview, single downloads, playlists/multi-video posts (up to 200 entries), queue/concurrency settings, MediaStore/custom-folder saving, share-sheet entry, subtitles to SRT, and local media tools.
 - Existing downloader resume support is configured through yt-dlp `continuedl`; true pause/resume UI and guaranteed recovery from every interrupted transfer are not yet verified.
 - Existing app updater only checks a manifest and reports a newer version. It does not download/install the APK.
-- Existing app updater manifest URL contains the placeholder `YOUR_GITHUB_USER`; this must be corrected before update checking can work.
+- App updater manifest URL was corrected on the working branch to the real repository. The release manifest/workflow and APK download/install flow still need implementation and verification.
 - `speed-rules.md` exists and is mandatory.
 
 ## Compatibility facts and constraints
@@ -79,6 +79,7 @@ Base branch: main
 
 - Created branch `dictator/stability-feature-foundation` from `main`.
 - Confirmed GitHub write access.
-- No feature is marked device-tested in this session.
-- Last verified remote state: `main` at commit `f66c725fdd6ad367a4171a127f8ab0d1fecac04e`.
-- Next action: fix the placeholder updater endpoint, add a documented compatibility/stability plan, then implement and test P0 before feature expansion.
+- Working-branch changes so far: corrected the updater repository URL; capped concurrent downloads according to Android low-RAM/memory class; moved active download work files from evictable cache to private persistent storage; retained partial files on transient network/timeout failures; removed partial files when history rows are deleted; added `docs/DEVICE_COMPATIBILITY.md`.
+- Automated compilation/tests and physical-device tests have not yet been run for these changes. No feature is marked compiled or device-tested in this session.
+- Last verified base remote state: `main` at commit `f66c725fdd6ad367a4171a127f8ab0d1fecac04e`.
+- Next action: run CI on the working branch, fix any failures, then implement the remaining P0 update flow and test it before feature expansion.
