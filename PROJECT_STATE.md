@@ -97,3 +97,12 @@ The prior branch changes were reviewed before extending them. The branch must no
 - No physical-device tests, signed release build, APK install/update test, or original signing-certificate verification has been completed.
 - Last verified base remote state: `main` at commit `f66c725fdd6ad367a4171a127f8ab0d1fecac04e`.
 - Latest actions: fixed the Android Kotlin compile error in `Store.requestCancel`; hardened `DownloadService` teardown, idle cancel-intent handling, and Android dataSync timeout shutdown; validated engine output file count, canonical location, existence, and non-zero size before mux/save; updated `docs/TEST_STATUS.md`. These service changes are committed but not yet compiled or CI-verified. No workflow run exists for the latest branch head, so Android ARM64 build status remains unverified. Next: trigger CI on the latest branch head, finish temporary-storage retention/cleanup review, then continue secure updater design. Do not merge PR #16 yet.
+
+## Shared Dictator toolkit adoption (2026-12-02)
+
+- Central toolkit inspected: https://github.com/DictatorEG-coder/Dictator_Tools-
+- Actual reusable skill found in the central repository: `.agents/skills/dictator-project-workflow/SKILL.md`.
+- The skill has been copied into this app at `.agents/skills/dictator-project-workflow/SKILL.md` and project-specific `AGENTS.md` instructions have been added.
+- The local instructions bind the shared workflow to Tahmeel's Flutter/Kotlin/Python architecture, `speed-rules.md`, release-signing constraints, test evidence, and no-merge/no-publish approval rules.
+- The central `docs/TOOLING-STACK.md` was reviewed. Its references to Superpowers, Context7, Playwright, Graphify, Cloudflare Security Audit Skill, Taste Skill, 21st.dev, and other tools are recommendations/evaluations, not actual skill files or proof of installation. None has been claimed as installed. Select and verify compatibility before adopting any of them.
+- This documentation-only adoption does not itself change runtime behavior and has not been treated as a test or release pass.
