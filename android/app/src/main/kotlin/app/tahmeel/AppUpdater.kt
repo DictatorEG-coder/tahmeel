@@ -8,7 +8,7 @@ import java.net.URL
 
 // Looks up the latest GitHub release so Settings can show when a newer version exists. Installing is left to the user.
 object AppUpdater {
-    private const val MANIFEST = "https://github.com/YOUR_GITHUB_USER/tahmeel/releases/latest/download/update.json"
+    private const val MANIFEST = "https://github.com/DictatorEG-coder/tahmeel/releases/latest/download/update.json"
     private const val DAY_MS = 24L * 60 * 60 * 1000
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("updates", Context.MODE_PRIVATE)
