@@ -132,6 +132,7 @@ class S {
   };
 
   static String error(String? code) => switch (code) {
+    'busy' => 'التطبيق مشغول حاليًا، حاول بعد قليل',
     'private' => 'الفيديو خاص أو يتطلب تسجيل الدخول',
     'missing' => 'الفيديو غير موجود أو تم حذفه',
     'unsupported' => 'هذا الرابط من موقع لا يدعمه «تحميل»',
