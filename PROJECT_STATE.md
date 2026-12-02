@@ -106,3 +106,12 @@ The prior branch changes were reviewed before extending them. The branch must no
 - The local instructions bind the shared workflow to Tahmeel's Flutter/Kotlin/Python architecture, `speed-rules.md`, release-signing constraints, test evidence, and no-merge/no-publish approval rules.
 - The central `docs/TOOLING-STACK.md` was reviewed. Its references to Superpowers, Context7, Playwright, Graphify, Cloudflare Security Audit Skill, Taste Skill, 21st.dev, and other tools are recommendations/evaluations, not actual skill files or proof of installation. None has been claimed as installed. Select and verify compatibility before adopting any of them.
 - This documentation-only adoption does not itself change runtime behavior and has not been treated as a test or release pass.
+
+
+## Device-test finding — 2026-12-03
+
+- First ARM64 debug APK installed and launched on the user's Infinix Smart 8 (Android 13), but TikTok extraction failed before reaching the site because yt-dlp was forced to use Chrome impersonation while `curl_cffi` could not load at runtime (`Impersonate target "chrome" is not available`).
+- The APK contains the `curl_cffi` Python package and its native wrapper in Chaquopy's packaged requirements archive; CI logs also show the Android wheel installed successfully. The exact Android native-loader cause is not yet established from the truncated device diagnostic.
+- Fixed the immediate cross-site failure mode on this branch: probe Chrome impersonation once at runtime and only pass `impersonate=chrome` when the probe succeeds. Otherwise yt-dlp uses its default transport instead of failing before extraction. Classify impersonation/curl-cffi failures as runtime errors, not private-video errors.
+- Engine version bumped to 1.4.4. Added regression tests for available/unavailable transport selection and error classification.
+- Next: run Python tests and Android ARM64 CI, install the new APK, and retest the same Facebook, TikTok, and YouTube URLs. This fallback does not prove that each site will permit unauthenticated extraction; access-controlled/private content remains unsupported without authorized access.
