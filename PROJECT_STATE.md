@@ -3,6 +3,7 @@
 Last reviewed: 2026-12-02
 Working branch: dictator/stability-feature-foundation
 Base branch: main
+Pull request: #16 (draft; not merged)
 
 ## Non-negotiable Dictator project rules
 
@@ -25,9 +26,9 @@ Base branch: main
 - Package: `app.tahmeel`; version: `1.3.0+6`.
 - Android `minSdk=29` (Android 10); release ABI filter currently only `arm64-v8a`.
 - Existing capabilities include link preview, single downloads, playlists/multi-video posts (up to 200 entries), queue/concurrency settings, MediaStore/custom-folder saving, share-sheet entry, subtitles to SRT, and local media tools.
-- Existing downloader resume support is configured through yt-dlp `continuedl`; true pause/resume UI and guaranteed recovery from every interrupted transfer are not yet verified.
-- Existing app updater only checks a manifest and reports a newer version. It does not download/install the APK.
-- App updater manifest URL was corrected on the working branch to the real repository. The release manifest/workflow and APK download/install flow still need implementation and verification.
+- yt-dlp has `continuedl` enabled, but successful recovery remains source-dependent and requires physical-device verification.
+- Existing app updater only checks a manifest and reports a newer version. APK download/install is not implemented.
+- No stable versioned release with an `update.json` manifest was found. The only existing release is a prerelease debug APK.
 - `speed-rules.md` exists and is mandatory.
 
 ## Compatibility facts and constraints
@@ -38,12 +39,24 @@ Base branch: main
 - Do not promise 4K/MP3 320 kbps unless the source actually offers those formats and the app can produce them without false upscaling.
 - Do not add cookie/account scraping, DRM circumvention, or bypass of access controls.
 
+## Branch review findings
+
+The prior branch changes were reviewed before extending them. The branch must not be merged as-is until the remaining P0 work and release gates are satisfied.
+
+- Good foundation retained: device-aware concurrency cap; move active work files out of evictable cache; preserve yt-dlp partials on transient network/timeouts; remove partial folders on history deletion; cap channel worker threads.
+- Critical race found and fixed in this branch: cancellation previously marked a row canceled before the worker stopped, allowing an immediate retry to reuse the same output directory. The row now enters `canceling`; cancellation is registered atomically when a queued row is claimed; retry becomes available only after the worker exits. Process-death recovery maps `canceling` to `canceled`.
+- Unbounded task queue found and fixed: `EngineChannel` now uses three workers and a bounded queue of 32 tasks, returning a busy error when saturated.
+- Repository placeholders were corrected in README files, release script, privacy policy, app updater endpoint, and engine updater endpoint. A GitHub code search found no remaining `YOUR_GITHUB_USER` occurrences.
+- Engine-update signing is not ready: `loader.py` still contains the intentional public-key placeholder, and the private Ed25519 key is not in the repository. Do not claim signed engine updates work until a matching key pair is configured.
+- Android app release signing continuity is not verified. Do not publish an APK update until the original installed/public APK certificate and the release signing key are confirmed identical.
+
 ## Feature backlog (prioritized for reliability)
 
 ### P0 — correctness and stability
-- Fix the app-update manifest URL and implement a secure, user-confirmed APK update flow only after signing-key continuity is verified.
-- Add bounded update download, SHA-256 verification, APK package/version checks, safe FileProvider sharing, and install-permission handling.
-- Audit download service races, cancellation, worker-count changes, service shutdown, Android 14/15 foreground-service rules, and process-death recovery.
+- Complete service lifecycle/race audit, including cancel, retry, worker-count changes, shutdown, Android 14/15 foreground-service rules, and process-death recovery.
+- Bound temporary storage usage and define safe cleanup/retention for partial files.
+- Implement a secure, user-confirmed APK update flow: bounded download, SHA-256 and size verification, package/version/certificate checks, FileProvider, and install-permission handling.
+- Verify original Android signing-key continuity before any update APK is published.
 - Ensure every operation has timeout/cancel/error completion; no stuck progress indicators.
 - Test low storage, permission denial, offline transitions, slow DNS, HTTP 403/429/5xx, expired URLs, corrupted partial files, and app background/foreground transitions.
 - Add real device test matrix and preserve test evidence.
@@ -51,7 +64,7 @@ Base branch: main
 ### P1 — download experience
 - Multi-link paste/import with URL validation, duplicate detection, bounded queue insertion, and per-item errors.
 - Real pause/resume controls backed by persisted partial-file state and safe retry semantics.
-- Adaptive concurrency based on user preference, available memory, thermal/battery state where reliable, and network constraints; conservative default on low-end devices.
+- Adaptive concurrency based on user preference and conservative device memory profile; consider thermal/battery/network only when reliable.
 - Better audio format selection and clear distinction between source audio quality and transcoded output.
 - Better subtitle output options, with clear limitations and no claims of speech-to-text unless implemented and tested.
 - Per-download destination support using Storage Access Framework without broad storage permissions.
@@ -77,9 +90,10 @@ Base branch: main
 
 ## Current change session
 
-- Created branch `dictator/stability-feature-foundation` from `main`.
-- Confirmed GitHub write access.
-- Working-branch changes so far: corrected the updater repository URL; capped concurrent downloads according to Android low-RAM/memory class; moved active download work files from evictable cache to private persistent storage; retained partial files on transient network/timeout failures while distinguishing media-save errors; removed partial files when history rows are deleted; capped native engine-channel worker threads; documented adaptive concurrency and recovery behavior in `docs/SPEC.md` and `docs/DEVICE_COMPATIBILITY.md`.
-- Automated compilation/tests and physical-device tests have not yet been run for these changes. No feature is marked compiled or device-tested in this session.
+- Reviewed PR #16 (7 original files; 12 commits) before extending it. PR remains draft and unmerged.
+- Implemented on the working branch: cancellation state-machine fix; atomic registration of cancellation flags when claiming queue rows; cancellation recovery on process death; bounded native channel queue (3 workers, 32 pending tasks); user-visible busy response; repository URL corrections; updated compatibility and release documentation.
+- Existing branch changes still include adaptive download concurrency, private persistent work directories, transient partial-file retention, deletion cleanup, and bounded engine-channel workers.
+- CI run `46937745281` for source commit `081e8b8718e3b88575b3f084f7c07f04b79e6644`: Python engine tests passed; Flutter format, analyze, and tests passed; Android debug build was pending at last check. The latest branch head contains subsequent documentation and URL-constant changes.
+- No physical-device tests, signed release build, APK install/update test, or original signing-certificate verification has been completed.
 - Last verified base remote state: `main` at commit `f66c725fdd6ad367a4171a127f8ab0d1fecac04e`.
-- Next action: run CI on the working branch, fix any failures, then implement the remaining P0 update flow and test it before feature expansion.
+- Next action: wait for Android debug build on the source commit; inspect and fix any failure; then continue the P0 service/temp-storage audit and secure updater design. Do not merge PR #16 yet.
