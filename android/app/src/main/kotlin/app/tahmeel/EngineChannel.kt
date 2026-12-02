@@ -26,7 +26,8 @@ class EngineChannel(
 ) {
     private val ctx: Context = activity.applicationContext
     private val store = Store.get(ctx)
-    private val worker = Executors.newCachedThreadPool()
+    // Cap background engine/channel work; an unbounded cached pool can spawn many threads on rapid taps.
+    private val worker = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
     private val channel = MethodChannel(messenger, "app.tahmeel/engine")
     private var pendingPick: MethodChannel.Result? = null
