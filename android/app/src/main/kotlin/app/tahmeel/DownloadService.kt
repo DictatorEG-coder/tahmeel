@@ -53,6 +53,9 @@ class DownloadService : Service() {
                 }
                 if (accepted) Events.changed(id)
             }
+            // A cancel command can create this service when no worker is alive.
+            // Stop that idle instance without stopping a service that owns active workers.
+            if (pending.get() == 0) stopSelf(startId)
             return START_NOT_STICKY
         }
         startForeground(NOTIF_ID, progressNotification("تحميل", 0, true), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
