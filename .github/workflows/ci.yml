@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_to_central:
+        description: "Publish the verified APK and stable manifest to Dictator-Updates"
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   flutter:
@@ -135,3 +141,86 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+  publish-central:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_to_central == true
+    runs-on: ubuntu-latest
+    needs: [android-release]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: tahmeel-release-${{ github.sha }}
+          path: dist
+      - name: Check central repository publishing credential
+        env:
+          UPDATES_TOKEN: ${{ secrets.DICTATOR_UPDATES_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$UPDATES_TOKEN" || {
+            echo "::error::Add the narrowly scoped DICTATOR_UPDATES_TOKEN Actions secret with write access to Dictator-Updates."
+            exit 1
+          }
+      - uses: actions/checkout@v7
+        with:
+          repository: DictatorEG-coder/Dictator-Updates
+          ref: main
+          path: updates
+          token: ${{ secrets.DICTATOR_UPDATES_TOKEN }}
+      - name: Publish immutable APK and update stable manifest
+        env:
+          GH_TOKEN: ${{ secrets.DICTATOR_UPDATES_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION_LINE="$(sed -n 's/^version: *//p' pubspec.yaml | head -n1)"
+          VERSION="${VERSION_LINE%%+*}"
+          VERSION_CODE="${VERSION_LINE##*+}"
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]
+          [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]
+          APK="dist/app-release.apk"
+          test -s "$APK"
+          TAG="tahmeel-v$VERSION"
+          if gh release view "$TAG" --repo DictatorEG-coder/Dictator-Updates >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists; releases are immutable."
+            exit 1
+          fi
+          SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
+          SIZE="$(stat -c '%s' "$APK")"
+          APK_URL="https://github.com/DictatorEG-coder/Dictator-Updates/releases/download/$TAG/tahmeel.apk"
+          python3 - "$VERSION" "$VERSION_CODE" "$SHA256" "$SIZE" "$APK_URL" <<'PY'
+          import datetime, json, pathlib, sys
+          version, code, digest, size, url = sys.argv[1:]
+          path = pathlib.Path("updates/apps/tahmeel/stable.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          previous = data.get("versionCode")
+          if previous is not None and int(code) <= int(previous):
+              raise SystemExit(f"versionCode {code} must be greater than published {previous}")
+          data.update({
+              "schemaVersion": 1,
+              "appId": "tahmeel",
+              "packageName": "app.tahmeel",
+              "appName": "تحميل",
+              "channel": "stable",
+              "published": True,
+              "latestVersion": version,
+              "versionCode": int(code),
+              "minimumSupportedVersionCode": int(data.get("minimumSupportedVersionCode") or 1),
+              "releaseNotes": "تحسينات الاستقرار وإصلاحات القارئ والتنزيل",
+              "publishedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "apk": {"url": url, "sha256": digest, "sizeBytes": int(size)}
+          })
+          path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+          gh release create "$TAG" "$APK#tahmeel.apk" --repo DictatorEG-coder/Dictator-Updates --title "Tahmeel $VERSION" --notes "Tahmeel stable release $VERSION (build $VERSION_CODE)"
+          python3 updates/scripts/validate_manifests.py
+          cd updates
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/tahmeel/stable.json
+          git commit -m "Publish Tahmeel $VERSION update manifest"
+          git push origin main
