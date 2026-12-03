@@ -149,12 +149,9 @@ object HttpDownloadEngine {
         if (metadata.size != null) require(partial.length() == metadata.size) { "الملف غير مكتمل؛ أعد المحاولة لاستكماله" }
         if (output.exists()) output.delete()
         require(partial.renameTo(output)) { "تعذر حفظ الملف بعد اكتمال التنزيل" }
-            val ext = output.extension.lowercase(Locale.ROOT)
-            return JSONObject().put("ok", true).put("files", JSONArray().put(output.absolutePath))
-                .put("title", output.nameWithoutExtension).put("audio_only", ext in audio)
-        } finally {
-            connection.disconnect()
-        }
+        val ext = output.extension.lowercase(Locale.ROOT)
+        return JSONObject().put("ok", true).put("files", JSONArray().put(output.absolutePath))
+            .put("title", output.nameWithoutExtension).put("audio_only", ext in audio)
     }
 
     private fun metadata(url: URL): Metadata {
