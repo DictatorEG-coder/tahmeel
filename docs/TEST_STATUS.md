@@ -181,3 +181,28 @@ A CI green build does not establish that the named streaming sites work. Do not 
 - First run 47069435880: 57 Python tests passed and one diagnostics test failed because the test inherited a fake yt-dlp transport and expected the old runtime label. The production probe tests themselves passed.
 - Isolated the diagnostics test from fake transport state in `tests/python/test_speed.py` (commit `956504016129ba8e52b643ba0edc79f3e30ac0d5`).
 - Follow-up run 47069536755 is in progress. Do not mark the change CI-passed until that run completes.
+
+
+## Smart engine router and local reader — 2026-12-03
+
+| Feature/check | Source status | Verification |
+|---|---|---|
+| Central engine router | Implemented | CI pending |
+| Direct HTTP → yt-dlp media fallback | Implemented | CI and device network test pending |
+| Cancel-safe fallback | Implemented; canceled direct transfers return without fallback | CI/device pending |
+| Magnet/.torrent isolation | Existing native BitTorrent path retained | Device test pending |
+| Watch pages and HLS/DASH | Remain on yt-dlp + bounded embedded-player discovery | Real-site device tests pending |
+| PDF reader | Implemented with pdfrx | Android build/device test pending |
+| EPUB reader | Implemented; follows OPF spine order | Parser tests/build pending |
+| DOCX reader | Implemented; extracts document paragraphs | Parser tests/build pending |
+| TXT / Markdown / HTML reader | Implemented; Markdown currently plain text | Parser tests/build pending |
+| File picker | Implemented using system picker | Android picker/restart tests pending |
+| Reader bookmark | Last path, text scroll offset, and font size stored locally | Restart/device test pending |
+| aria2 | Not implemented | No verified Android ARM64 artifact/integration selected |
+
+### Current verification evidence
+
+- The most recent prior CI run, 47069536755, passed engine/Python and Flutter jobs but its Android job was cancelled. It predates the smart router and reader.
+- Current source head at the time of this update: 6f7b30c7b8ab2bd04319b39b48f888bc230cc568. No CI result for the router/reader source has been returned.
+- Do not claim the router, PDFium packaging, EPUB/DOCX parser, or Android file picker builds until a new complete CI run passes.
+- No physical-device verification has been completed for the new features.
