@@ -324,7 +324,7 @@ def _extract_with_embeds(ydl, page_url, lg):
     """Try the page, then a small number of embedded player URLs."""
     original_error = None
     try:
-        data = _single(ydl.extract_info(page_url, download=False))
+        data = ydl.extract_info(page_url, download=False)
         if data and (data.get("formats") or data.get("entries") or data.get("subtitles") or data.get("automatic_captions")):
             return data
     except Exception as error:
