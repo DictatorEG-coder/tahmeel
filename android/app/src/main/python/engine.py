@@ -8,6 +8,7 @@ import html
 import importlib
 import ipaddress
 import json
+import shutil
 import os
 import re
 import sys
@@ -16,6 +17,7 @@ import threading
 import time
 import traceback
 import urllib.request
+import zipfile
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlparse
 from concurrent.futures import ThreadPoolExecutor
@@ -407,6 +409,171 @@ def _embedded_candidates(page_url, ydl=None):
     """Compatibility helper returning only candidate URLs."""
     return [item["url"] for item in _embedded_candidate_records(page_url, ydl)]
 
+
+class _GalleryParser(HTMLParser):
+    """Collect likely chapter-page images from a public reader page."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.images = []
+        self.title = ""
+        self._in_title = False
+        self.reader_marker = False
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        marker = " ".join(str(values.get(k) or "") for k in ("class", "id")).lower()
+        if any(token in marker for token in ("reader", "chapter", "page-container", "reading")):
+            self.reader_marker = True
+        if tag == "title":
+            self._in_title = True
+        if tag == "meta":
+            prop = (values.get("property") or values.get("name") or "").lower()
+            if prop in ("og:title", "twitter:title") and values.get("content") and not self.title:
+                self.title = values["content"].strip()
+        if tag != "img":
+            return
+        if any(token in marker for token in ("logo", "avatar", "thumb", "thumbnail", "banner", "icon", "advert")):
+            return
+        width = int(values.get("width") or 0) if str(values.get("width") or "").isdigit() else 0
+        height = int(values.get("height") or 0) if str(values.get("height") or "").isdigit() else 0
+        if (width and width < 250) or (height and height < 250):
+            return
+        value = next((values.get(k) for k in ("data-original", "data-src", "data-lazy-src", "data-url", "src")
+                      if values.get(k)), None)
+        if not value and values.get("srcset"):
+            choices = [part.strip().split()[0] for part in values["srcset"].split(",") if part.strip()]
+            value = choices[-1] if choices else None
+        if value:
+            self.images.append(value)
+
+    def handle_endtag(self, tag):
+        if tag == "title":
+            self._in_title = False
+
+    def handle_data(self, data):
+        if self._in_title and not self.title:
+            self.title = data.strip()
+
+
+_GALLERY_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif"}
+_GALLERY_MIME_EXT = {
+    "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
+    "image/avif": ".avif", "image/gif": ".gif",
+}
+_GALLERY_MAX_PAGES = 300
+_GALLERY_MAX_PAGE_BYTES = 40 * 1024 * 1024
+_GALLERY_MAX_TOTAL_BYTES = 600 * 1024 * 1024
+
+
+def _gallery_info(page_url):
+    """Recognize a public manga/comic chapter page with an ordered list of image pages."""
+    path = urlparse(page_url).path.lower()
+    if not any(token in path for token in ("chapter", "chap-", "reader", "read/")):
+        return None
+    request = urllib.request.Request(page_url, headers={
+        "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=_TIMEOUT) as response:
+            content_type = response.headers.get("Content-Type", "").lower()
+            if content_type and "html" not in content_type:
+                return None
+            raw = response.read(2 * 1024 * 1024)
+    except Exception:
+        return None
+    parser = _GalleryParser()
+    try:
+        parser.feed(raw.decode("utf-8", errors="replace"))
+    except Exception:
+        return None
+    images = []
+    for value in parser.images:
+        candidate = _candidate_url(page_url, value)
+        if not candidate:
+            continue
+        ext = os.path.splitext(urlparse(candidate).path.lower())[1]
+        if ext not in _GALLERY_EXTENSIONS or candidate in images:
+            continue
+        images.append(candidate)
+        if len(images) >= _GALLERY_MAX_PAGES:
+            break
+    if len(images) < 2:
+        return None
+    title = parser.title or os.path.basename(path.rstrip("/")) or "manga_chapter"
+    return {"title": title[:160], "thumbnail": images[0], "images": images}
+
+
+def _gallery_filename(title):
+    name = re.sub(r"[^\w.-]+", "_", str(title), flags=re.UNICODE).strip("._")
+    return (name[:80] or "manga_chapter") + ".cbz"
+
+
+def _download_gallery(page_url, out_dir, progress_cb, lg):
+    """Download every discovered image page and package a complete CBZ; never keep a partial archive."""
+    gallery = _gallery_info(page_url)
+    if not gallery:
+        raise EngineError("extractor", "no public chapter image pages were found")
+    os.makedirs(out_dir, exist_ok=True)
+    root = os.path.realpath(out_dir)
+    temp_dir = tempfile.mkdtemp(prefix="gallery-", dir=root)
+    archive_path = os.path.join(root, _gallery_filename(gallery["title"]))
+    report = getattr(progress_cb, "onProgress", progress_cb)
+    total_bytes = 0
+    started = time.monotonic()
+    try:
+        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_STORED) as archive:
+            for index, image_url in enumerate(gallery["images"], 1):
+                request = urllib.request.Request(image_url, headers={
+                    "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36",
+                    "Referer": page_url,
+                    "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+                })
+                response = urllib.request.urlopen(request, timeout=_TIMEOUT)
+                page_bytes = 0
+                ext = os.path.splitext(urlparse(image_url).path.lower())[1]
+                try:
+                    with response:
+                        mime = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
+                        if mime and not mime.startswith("image/") and mime != "application/octet-stream":
+                            raise EngineError("extractor", "chapter page did not return an image")
+                        ext = _GALLERY_MIME_EXT.get(mime, ext if ext in _GALLERY_EXTENSIONS else ".jpg")
+                        temp_path = os.path.join(temp_dir, f"{index:04d}{ext}")
+                        with open(temp_path, "wb") as output:
+                            while True:
+                                if report(min(99.0, (index - 1) * 100.0 / len(gallery["images"])), 0.0):
+                                    raise _Cancelled()
+                                chunk = response.read(64 * 1024)
+                                if not chunk:
+                                    break
+                                page_bytes += len(chunk)
+                                total_bytes += len(chunk)
+                                if page_bytes > _GALLERY_MAX_PAGE_BYTES or total_bytes > _GALLERY_MAX_TOTAL_BYTES:
+                                    raise EngineError("output", "chapter images exceeded the safe download size limit")
+                                output.write(chunk)
+                                elapsed = max(0.001, time.monotonic() - started)
+                                speed = total_bytes / elapsed
+                                percent = min(99.0, ((index - 1) + min(0.99, page_bytes / _GALLERY_MAX_PAGE_BYTES)) * 100.0 / len(gallery["images"]))
+                                if report(percent, speed):
+                                    raise _Cancelled()
+                        if page_bytes <= 0:
+                            raise EngineError("extractor", "chapter page was empty")
+                        archive.write(temp_path, arcname=f"{index:04d}{ext}")
+                finally:
+                    response.close()
+                lg.add("phase", f"gallery page {index}/{len(gallery['images'])} bytes={page_bytes}")
+                if report(index * 100.0 / len(gallery["images"]), total_bytes / max(0.001, time.monotonic() - started)):
+                    raise _Cancelled()
+        if not os.path.isfile(archive_path) or os.path.getsize(archive_path) <= 0:
+            raise EngineError("output", "chapter archive is empty")
+        return {"ok": True, "files": [archive_path], "title": gallery["title"], "audio_only": False}
+    except BaseException:
+        if os.path.exists(archive_path):
+            os.remove(archive_path)
+        raise
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
 def _extract_with_embeds(ydl, page_url, lg):
     """Try the page, then a bounded nested-player graph with per-hop Referer headers."""
     original_error = None
@@ -654,6 +821,15 @@ def _playlist_payload(url, data, lg):
 def info(url, lg):
     _check_allowed(url)
     base, item = _split_item(url)
+    if not item:
+        gallery = _gallery_info(base)
+        if gallery:
+            lg.add("gallery", f"{len(gallery['images'])} pages")
+            return {
+                "ok": True, "type": "single", "title": gallery["title"],
+                "thumbnail": gallery["thumbnail"], "duration": None, "site": "Gallery",
+                "options": [{"id": "cbz", "kind": "document", "quality": 0, "label": "CBZ", "size": None}],
+            }
     yt_dlp = _ytdlp()
     extra = {"skip_download": True, "extract_flat": "in_playlist"}
     if item:
@@ -705,8 +881,10 @@ def _is_youtube(url):
 @_logged(always=True)
 def download(url, option_id, out_dir, progress_cb, lg):
     """progress_cb(percent: float, speed: float|None) -> bool. Returning True cancels."""
-    yt_dlp = _ytdlp()
     _check_allowed(url)
+    if option_id == "cbz":
+        return _download_gallery(url, out_dir, progress_cb, lg)
+    yt_dlp = _ytdlp()
     report = getattr(progress_cb, "onProgress", progress_cb)
     lg.check = lambda: report(-1.0, 0.0)
     base, item = _split_item(url)
