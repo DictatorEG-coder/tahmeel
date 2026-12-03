@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -61,6 +62,31 @@ class _HomePageState extends State<HomePage> {
     if (_loading || _info != null || _controller.text.isNotEmpty || url == _lastUrl) return;
     _controller.text = url;
     _load(url);
+  }
+
+  Future<void> _pickTorrent() async {
+    if (_loading) return;
+    try {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['torrent'],
+      );
+      if (file == null) return;
+      final path = file.path;
+      if (path == null || path.isEmpty) {
+        _showClipMessage('تعذر الوصول إلى ملف التورنت');
+        return;
+      }
+      final savedPath = await _api.importTorrent(path, file.name);
+      if (savedPath.isEmpty) {
+        _showClipMessage('تعذر حفظ ملف التورنت داخل التطبيق');
+        return;
+      }
+      _controller.text = file.name;
+      await _load(savedPath);
+    } catch (error) {
+      if (mounted) _showClipMessage('تعذر فتح ملف التورنت: $error');
+    }
   }
 
   Future<void> _paste() async {
@@ -229,7 +255,15 @@ class _HomePageState extends State<HomePage> {
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 84),
               children: [
                 _field(p),
-                const SizedBox(height: 14),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _loading ? null : _pickTorrent,
+                    icon: const Icon(Icons.file_open_rounded, size: 18),
+                    label: const Text('فتح ملف تورنت'),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 if (_loading) _loadingBox(p),
                 if (_error != null) _errorBox(p),
                 if (_info != null) ...(_info!.isPlaylist ? _playlist(p, _info!) : _ready(p, _info!)),
