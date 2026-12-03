@@ -24,6 +24,7 @@ String qualityLabel(QualityOption o) {
 
 /// Picks the option closest to the saved default without going above it; the first video option is the best one.
 QualityOption pickQuality(List<QualityOption> options, String? pref) {
+  if (options.first.id.startsWith('torrent:')) return options.first;
   final videos = options.where((o) => !o.isAudio).toList();
   final limit = int.tryParse(pref ?? '');
   if (limit != null) {
