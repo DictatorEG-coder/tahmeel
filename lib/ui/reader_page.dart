@@ -23,6 +23,8 @@ class _ReaderPageState extends State<ReaderPage> {
   final _scroll = ScrollController();
   final _search = TextEditingController();
   Timer? _saveTimer;
+  StreamSubscription<String>? _openSubscription;
+  bool _controlsVisible = true;
   String? _path;
   String? _name;
   String? _extension;
@@ -37,6 +39,7 @@ class _ReaderPageState extends State<ReaderPage> {
   void initState() {
     super.initState();
     _scroll.addListener(_scheduleBookmark);
+    _openSubscription = _api.onOpenReaderPath.listen((path) => _openPath(path));
     _restoreLastDocument();
     _api.getPref('reader_font_size').then((value) {
       final size = double.tryParse(value ?? '');
@@ -47,6 +50,7 @@ class _ReaderPageState extends State<ReaderPage> {
   @override
   void dispose() {
     _saveTimer?.cancel();
+    _openSubscription?.cancel();
     _scroll.removeListener(_scheduleBookmark);
     _scroll.dispose();
     _search.dispose();
@@ -188,9 +192,24 @@ class _ReaderPageState extends State<ReaderPage> {
     return Stack(
       children: [
         SafeArea(
-          child: Column(
+          child: NotificationListener<UserScrollNotification>(
+            onNotification: (notification) {
+              final show = notification.direction == ScrollDirection.forward;
+              if (_controlsVisible != show && notification.direction != ScrollDirection.idle) {
+                setState(() => _controlsVisible = show);
+              }
+              return false;
+            },
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              AnimatedSize(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                alignment: Alignment.topCenter,
+                child: _controlsVisible ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
                 child: Row(
@@ -255,8 +274,20 @@ class _ReaderPageState extends State<ReaderPage> {
                   child: Text(_name!, maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: p.mute, fontSize: 12)),
                 ),
-              Expanded(child: _body(p)),
+                  ],
+                ) : const SizedBox.shrink(),
+              ),
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    if (!_controlsVisible) setState(() => _controlsVisible = true);
+                  },
+                  child: _body(p),
+                ),
+              ),
             ],
+          ),
           ),
         ),
         const Positioned(right: 16, bottom: 16, child: ChannelButton()),
