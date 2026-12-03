@@ -39,7 +39,7 @@ class ReaderParser {
     final documentFile = archive.findFile('word/document.xml');
     if (documentFile == null) throw const FormatException('ملف DOCX غير صالح');
     final xml = XmlDocument.parse(utf8.decode(documentFile.content as List<int>, allowMalformed: true));
-    final paragraphs = xml.findAllElements('w:p').map(_xmlText).where((s) => s.trim().isNotEmpty).toList();
+    final paragraphs = _elements(xml, 'p').map(_xmlText).where((s) => s.trim().isNotEmpty).toList();
     if (paragraphs.isEmpty) throw const FormatException('لا يوجد نص قابل للقراءة داخل المستند');
     return ReaderSection('المستند', paragraphs.join('\n\n'));
   }
@@ -49,7 +49,7 @@ class ReaderParser {
     final container = archive.findFile('META-INF/container.xml');
     if (container == null) throw const FormatException('ملف EPUB غير صالح');
     final containerXml = XmlDocument.parse(utf8.decode(container.content as List<int>, allowMalformed: true));
-    final rootfile = containerXml.findAllElements('rootfile').firstOrNull;
+    final rootfile = _elements(containerXml, 'rootfile').firstOrNull;
     final packagePath = rootfile?.getAttribute('full-path');
     if (packagePath == null || packagePath.isEmpty) {
       throw const FormatException('تعذر العثور على فهرس الكتاب');
@@ -60,14 +60,14 @@ class ReaderParser {
     final packageXml = XmlDocument.parse(utf8.decode(packageFile.content as List<int>, allowMalformed: true));
     final base = packagePath.contains('/') ? packagePath.substring(0, packagePath.lastIndexOf('/') + 1) : '';
     final manifest = <String, String>{};
-    for (final item in packageXml.findAllElements('item')) {
+    for (final item in _elements(packageXml, 'item')) {
       final id = item.getAttribute('id');
       final href = item.getAttribute('href');
       if (id != null && href != null) manifest[id] = href;
     }
 
     final sections = <ReaderSection>[];
-    for (final itemRef in packageXml.findAllElements('itemref')) {
+    for (final itemRef in _elements(packageXml, 'itemref')) {
       final id = itemRef.getAttribute('idref');
       final href = id == null ? null : manifest[id];
       if (href == null) continue;
@@ -75,7 +75,7 @@ class ReaderParser {
       final chapter = archive.findFile(chapterPath);
       if (chapter == null) continue;
       final document = XmlDocument.parse(utf8.decode(chapter.content as List<int>, allowMalformed: true));
-      final title = document.findAllElements('title').firstOrNull?.innerText.trim();
+      final title = _elements(document, 'title').firstOrNull?.innerText.trim();
       final text = _xmlText(document.rootElement);
       if (text.trim().isNotEmpty) {
         sections.add(ReaderSection(title?.isNotEmpty == true ? title! : 'الفصل ${sections.length + 1}', text));
@@ -85,6 +85,9 @@ class ReaderParser {
     if (sections.isEmpty) throw const FormatException('لم يتم العثور على فصول قابلة للقراءة في الكتاب');
     return sections;
   }
+
+  static Iterable<XmlElement> _elements(XmlNode node, String localName) =>
+      node.descendants.whereType<XmlElement>().where((element) => element.name.local == localName);
 
   static String _zipPath(String value) {
     final parts = <String>[];
@@ -104,15 +107,15 @@ class ReaderParser {
       return _xmlText(XmlDocument.parse(source).rootElement);
     } catch (_) {
       return source
-          .replaceAll(RegExp(r'(?is)<(script|style)[^>]*>.*?</\\1>'), ' ')
+          .replaceAll(RegExp(r'(?is)<(script|style)[^>]*>.*?</\1>'), ' ')
           .replaceAll(RegExp(r'<[^>]+>'), ' ')
           .replaceAll('&nbsp;', ' ')
           .replaceAll('&amp;', '&')
           .replaceAll('&lt;', '<')
           .replaceAll('&gt;', '>')
           .replaceAll('&quot;', '"')
-          .replaceAll(RegExp(r'[ \\t]+'), ' ')
-          .replaceAll(RegExp(r'\\n{3,}'), '\\n\\n')
+          .replaceAll(RegExp(r'[ \t]+'), ' ')
+          .replaceAll(RegExp(r'\n{3,}'), '\n\n')
           .trim();
     }
   }
@@ -129,7 +132,7 @@ class ReaderParser {
           visit(child);
         }
         if (const {'p', 'div', 'br', 'li', 'h1', 'h2', 'h3', 'h4', 'section'}.contains(name)) {
-          out.write('\\n');
+          out.write('\n');
         }
       } else {
         for (final child in current.children) {
@@ -141,9 +144,9 @@ class ReaderParser {
     visit(node);
     return out
         .toString()
-        .replaceAll(RegExp(r'[ \\t]+'), ' ')
-        .replaceAll(RegExp(r' *\\n *'), '\\n')
-        .replaceAll(RegExp(r'\\n{3,}'), '\\n\\n')
+        .replaceAll(RegExp(r'[ \t]+'), ' ')
+        .replaceAll(RegExp(r' *\n *'), '\n')
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
         .trim();
   }
 }
