@@ -315,7 +315,7 @@ def _embedded_candidates(page_url, ydl=None):
     values = list(parser.urls)
     manifest_pattern = r"""(?:https?:)?//[^\s"'<>\\]+?\.(?:m3u8|mpd)(?:\?[^\s"'<>\\]*)?"""
     values.extend(re.findall(manifest_pattern, decoded, re.I))
-    keyed_pattern = r"""(?i)["'](?:file|src|source|url|hls|dash|playlist|manifest)["']\s*:\s*["']([^"']{8,2048})["']"""
+    keyed_pattern = r"""(?i)\b(?:file|src|source|url|hls|dash|playlist|manifest)\b\s*["']?\s*[:=]\s*["']([^"']{8,2048})["']"""
     values.extend(re.findall(keyed_pattern, decoded))
     candidates = []
     for value in values:
