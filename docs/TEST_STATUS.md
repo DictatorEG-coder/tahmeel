@@ -133,3 +133,12 @@ A CI green build does not establish that the named streaming sites work. Do not 
 - AnimeZid's current watch/play flow loads its server list dynamically; same-origin player-script scanning was added as a best-effort extraction path. This is not yet device-confirmed.
 - Anime4Day surfaced as a Telegram channel rather than a standalone website; yt-dlp's Telegram embed extractor handles individual post links when Telegram exposes a public video URL. A channel root alone is not a confirmed downloadable video source.
 - Anime4Day, AnimeZid, Stardima, FaselHD, EgyBest, and ArabSeed remain unconfirmed until tested with real episode URLs on the device. No DRM, paywall, or access-control bypass is implemented.
+
+
+## Approved content extraction expansion — 2026-12-03
+
+- Scope documented in `docs/CONTENT_EXTRACTION_SPEC.md`.
+- Watch-page targets: Anime4up, EgyBest, FaselHD, Stardima. Supplied watch/host URLs are regression candidates, not proof of compatibility.
+- Collection selection, gallery chapters (manga/comics), and public PDF/EPUB/document paths are approved but not implemented or tested yet.
+- Success requires a completed, non-empty, validated output that plays/opens on device; a detected iframe/manifest or green CI alone is insufficient.
+- Next verification work: inspect each supplied URL's extraction path and exact failure stage, then add targeted fixtures and Android tests. No site is marked confirmed by this specification update.
