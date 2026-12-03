@@ -38,9 +38,11 @@ void main() {
       'title': 'Episode 1',
       'groupTitle': 'Season 1',
       'optionId': 'torrent:4',
+      'size': 123456,
     });
     expect(item.groupTitle, 'Season 1');
     expect(item.optionId, 'torrent:4');
+    expect(item.size, 123456);
   });
 
   test('qualityLabel names ranked options without a size', () {
