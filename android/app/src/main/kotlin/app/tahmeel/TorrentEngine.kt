@@ -11,6 +11,7 @@ import org.libtorrent4j.swig.torrent_flags_t
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URI
 
 /**
  * On-device BitTorrent adapter. Torrent metadata is exposed as selectable queue items;
@@ -27,6 +28,7 @@ object TorrentEngine {
 
     fun accepts(source: String): Boolean {
         val value = source.trim()
+        if (localTorrentFile(value) != null) return true
         return value.startsWith("magnet:?", ignoreCase = true) ||
             ((value.startsWith("https://", true) || value.startsWith("http://", true)) &&
                 value.substringBefore('?').substringBefore('#').endsWith(".torrent", ignoreCase = true))
@@ -92,6 +94,7 @@ object TorrentEngine {
             manager.start()
             manager.startDht()
             val root = File(outDir).canonicalFile.apply { mkdirs() }
+            val localTorrent = localTorrentFile(source)
             val torrent = if (isMagnet(source)) {
                 val temp = File(ctx.cacheDir, "torrent-metadata").apply { mkdirs() }
                 val bytes = manager.fetchMagnet(source, METADATA_TIMEOUT_SECONDS, temp)
@@ -100,6 +103,8 @@ object TorrentEngine {
                     "بيانات التورنت غير صالحة أو أكبر من الحد المسموح"
                 }
                 TorrentInfo(bytes)
+            } else if (localTorrent != null) {
+                TorrentInfo(localTorrent)
             } else {
                 temporaryTorrent = fetchTorrentFile(ctx, source)
                 TorrentInfo(temporaryTorrent!!)
@@ -192,8 +197,21 @@ object TorrentEngine {
             }
             return TorrentInfo(bytes)
         }
+        localTorrentFile(source)?.let { return TorrentInfo(it) }
         val file = fetchTorrentFile(ctx, source)
         return try { TorrentInfo(file) } finally { file.delete() }
+    }
+
+    private fun localTorrentFile(source: String): File? {
+        val candidate = if (source.startsWith("file:", ignoreCase = true)) {
+            runCatching { File(URI(source)) }.getOrNull()
+        } else {
+            runCatching { File(source) }.getOrNull()
+        } ?: return null
+        return runCatching { candidate.canonicalFile }.getOrNull()?.takeIf {
+            it.isFile && it.extension.equals("torrent", ignoreCase = true) &&
+                it.length() in 1L..MAX_TORRENT_BYTES
+        }
     }
 
     private fun fetchTorrentFile(ctx: Context, source: String): File {
