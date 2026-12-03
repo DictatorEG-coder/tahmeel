@@ -211,3 +211,13 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Regression fixtures added for gallery page ordering, CBZ packaging, manga chapter collection discovery, nested seasons, and model group metadata.
 - Current branch head: `ef0541fa0aced6c11c7bdbfeebe19bede30cce46`. The previous CI run `47060110305` verified 51 Python tests and Flutter checks on an earlier nested-player commit; it did not build an APK. No workflow run has yet been returned for the current head, so all later season/gallery/PDF/EPUB changes remain unverified by CI.
 - Outstanding: site-specific dynamic readers, series pages whose chapter links/images are created only by JavaScript, sites without ordinary image URLs, book viewers that do not expose direct files, and all device-level downloads. Anime4up, EgyBest, FaselHD, Stardima, MegaMax, and the supplied gamingfree URL remain unconfirmed until exact real links complete downloads on-device.
+
+
+## yt-dlp impersonation fallback — 2026-12-03
+
+- Root cause found in the diagnostic: the previous probe created a raw `curl_cffi` Chrome session, then treated that as proof that yt-dlp had registered and accepted its own Chrome impersonation target. These are separate checks.
+- Updated `android/app/src/main/python/engine.py` to probe by constructing `yt_dlp.YoutubeDL` with the exact `impersonate=chrome` option. If yt-dlp rejects the target or its request handler is unavailable, the cached result is false and the app omits the impersonation option so normal extraction can proceed.
+- Bumped the bundled engine version to 1.4.7 and added regression tests for both rejected and accepted yt-dlp target validation.
+- Changes are on `dictator/stability-feature-foundation` / draft PR #16. They are not merged or released. CI run 47069435880 was queued at the time of this update; no pass is claimed yet.
+- Physical-device verification is still required. The user's exact links must be tested on the phone before claiming the download failure is resolved.
+- Engine inventory: yt-dlp (including supported HLS/DASH), direct HTTP/HTTPS, and BitTorrent/Magnet are present in this branch. A separate aria2 backend is not implemented yet.
