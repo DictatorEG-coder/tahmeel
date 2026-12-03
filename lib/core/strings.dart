@@ -10,6 +10,7 @@ class S {
   static const home = 'الرئيسية';
   static const downloads = 'التحميلات';
   static const settings = 'الإعدادات';
+  static const reader = 'القراءة';
   static const all = 'الكل';
   static const running = 'يعمل';
   static const done = 'انتهى';
