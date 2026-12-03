@@ -239,3 +239,39 @@ def test_nested_player_extraction_passes_immediate_referer_to_download(monkeypat
     result = engine._extract_with_embeds(FakeYdl(), "https://catalog.test/watch/1", engine._Collect())
     assert result["id"] == "episode"
     assert result["_tahmeel_referer"] == "https://player.test/embed/1"
+
+
+def test_nested_seasons_flatten_into_grouped_episode_items():
+    data = {
+        "title": "Series",
+        "entries": [
+            {
+                "title": "Season 1",
+                "entries": [
+                    {"title": "Episode 1", "webpage_url": "https://site.test/s1/e1"},
+                    {"title": "Episode 2", "webpage_url": "https://site.test/s1/e2"},
+                ],
+            },
+            {
+                "title": "Season 2",
+                "entries": [
+                    {"title": "Episode 1", "webpage_url": "https://site.test/s2/e1"},
+                ],
+            },
+        ],
+    }
+    payload = engine._playlist_payload("https://site.test/series", data, engine._Collect())
+    assert [item["title"] for item in payload["items"]] == ["Episode 1", "Episode 2", "Episode 1"]
+    assert [item["groupTitle"] for item in payload["items"]] == ["Season 1", "Season 1", "Season 2"]
+    assert [item["url"] for item in payload["items"]] == [
+        "https://site.test/s1/e1", "https://site.test/s1/e2", "https://site.test/s2/e1"
+    ]
+
+
+def test_single_top_level_season_with_nested_episodes_is_a_playlist():
+    entries = [
+        {"title": "Season 1", "entries": [{"title": "E1"}, {"title": "E2"}]},
+    ]
+    flattened = list(engine._flatten_playlist_entries(entries))
+    assert len(flattened) == 2
+    assert [group for _, group in flattened] == ["Season 1", "Season 1"]
