@@ -467,8 +467,13 @@ _GALLERY_MAX_TOTAL_BYTES = 600 * 1024 * 1024
 
 def _gallery_info(page_url):
     """Recognize a public manga/comic chapter page with an ordered list of image pages."""
-    path = urlparse(page_url).path.lower()
-    if not any(token in path for token in ("chapter", "chap-", "reader", "read/")):
+    parsed_url = urlparse(page_url)
+    path = parsed_url.path.lower()
+    query = parsed_url.query.lower()
+    path_marker = any(token in path for token in ("chapter", "chap-", "reader", "read/"))
+    collection_path = any(token in path for token in ("/manga/", "/comic/", "/comics/"))
+    query_marker = "chapter=" in query or "chap=" in query
+    if not (path_marker or collection_path or query_marker):
         return None
     request = urllib.request.Request(page_url, headers={
         "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36",
@@ -499,6 +504,8 @@ def _gallery_info(page_url):
         if len(images) >= _GALLERY_MAX_PAGES:
             break
     if len(images) < 2:
+        return None
+    if not path_marker and not query_marker and not parser.reader_marker:
         return None
     title = parser.title or os.path.basename(path.rstrip("/")) or "manga_chapter"
     return {"title": title[:160], "thumbnail": images[0], "images": images}
