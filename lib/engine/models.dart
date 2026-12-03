@@ -19,18 +19,20 @@ class QualityOption {
 }
 
 class PlaylistItem {
-  const PlaylistItem({required this.url, required this.title, this.duration, this.thumbnail});
+  const PlaylistItem({required this.url, required this.title, this.duration, this.thumbnail, this.groupTitle});
 
   final String url;
   final String title;
   final double? duration;
   final String? thumbnail;
+  final String? groupTitle;
 
   factory PlaylistItem.fromJson(Map<String, dynamic> j) => PlaylistItem(
     url: j['url'] as String,
     title: j['title'] as String? ?? '',
     duration: (j['duration'] as num?)?.toDouble(),
     thumbnail: j['thumbnail'] as String?,
+    groupTitle: j['groupTitle'] as String?,
   );
 }
 
