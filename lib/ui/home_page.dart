@@ -175,7 +175,8 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       _showClipMessage('تم حفظ المقطع: ${result['name'] ?? 'video_clip.mp4'}');
     } catch (error) {
-      if (mounted) _showClipMessage('تعذر تنزيل المقطع: $error');
+      final message = error is EngineFailure ? error.message : error.toString();
+      if (mounted) _showClipMessage('تعذر تنزيل المقطع: $message');
     } finally {
       if (mounted) setState(() => _clipRunning = false);
     }
