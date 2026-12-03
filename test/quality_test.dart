@@ -20,7 +20,9 @@ void main() {
 
   group('pickQuality', () {
     final options = [video('q1080', 1080), video('q720', 720), video('q480', 480), audio];
-    test('defaults to the best video', () => expect(pickQuality(options, null).id, 'q1080'));
+    test('defaults to 720p instead of downloading the largest file', () => expect(pickQuality(options, null).id, 'q720'));
+    test('falls back to 480p when 720p is unavailable', () => expect(pickQuality([video('q480', 480), audio], null).id, 'q480'));
+    test('uses the lowest available video when only qualities exceed 720p', () => expect(pickQuality([video('q1080', 1080), audio], null).id, 'q1080'));
     test('respects the saved limit', () => expect(pickQuality(options, '720').id, 'q720'));
     test('never goes above the limit', () => expect(pickQuality(options, '600').id, 'q480'));
     test('falls back to audio when there is no video', () => expect(pickQuality([audio], '720').id, 'audio'));
