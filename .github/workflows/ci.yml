@@ -182,8 +182,9 @@ jobs:
           VERSION_CODE="${VERSION_LINE##*+}"
           [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]
           [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]
-          APK="dist/app-release.apk"
-          test -s "$APK"
+          test -s "dist/app-release.apk"
+          cp "dist/app-release.apk" "dist/tahmeel.apk"
+          APK="dist/tahmeel.apk"
           TAG="tahmeel-v$VERSION"
           if gh release view "$TAG" --repo DictatorEG-coder/Dictator-Updates >/dev/null 2>&1; then
             echo "::error::Release $TAG already exists; releases are immutable."
