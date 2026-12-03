@@ -1,0 +1,310 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:pdfrx/pdfrx.dart';
+
+import '../core/strings.dart';
+import '../core/theme.dart';
+import '../engine/engine_api.dart';
+import '../reader/reader_parser.dart';
+import 'widgets/channel_button.dart';
+
+class ReaderPage extends StatefulWidget {
+  const ReaderPage({super.key});
+
+  @override
+  State<ReaderPage> createState() => _ReaderPageState();
+}
+
+class _ReaderPageState extends State<ReaderPage> {
+  final _api = EngineApi.instance;
+  final _scroll = ScrollController();
+  final _search = TextEditingController();
+  Timer? _saveTimer;
+  String? _path;
+  String? _name;
+  String? _extension;
+  String? _error;
+  List<ReaderSection> _sections = const [];
+  bool _loading = false;
+  double _fontSize = 17;
+  double _restoreOffset = 0;
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_scheduleBookmark);
+    _restoreLastDocument();
+    _api.getPref('reader_font_size').then((value) {
+      final size = double.tryParse(value ?? '');
+      if (mounted && size != null && size >= 14 && size <= 26) setState(() => _fontSize = size);
+    });
+  }
+
+  @override
+  void dispose() {
+    _saveTimer?.cancel();
+    _scroll.removeListener(_scheduleBookmark);
+    _scroll.dispose();
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _restoreLastDocument() async {
+    final path = await _api.getPref('reader_last_path');
+    if (path == null || path.isEmpty || !await File(path).exists()) return;
+    final offset = double.tryParse(await _api.getPref('reader_last_offset') ?? '') ?? 0;
+    await _openPath(path, restoreOffset: offset);
+  }
+
+  Future<void> _pick() async {
+    if (_loading) return;
+    try {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['pdf', 'epub', 'txt', 'md', 'html', 'htm', 'docx'],
+      );
+      if (file == null) return;
+      final path = file.path;
+      if (path == null || path.isEmpty) {
+        _showError('تعذر الوصول إلى مسار الملف من مدير الملفات');
+        return;
+      }
+      await _openPath(path);
+    } catch (error) {
+      _showError('تعذر فتح مدير الملفات: $error');
+    }
+  }
+
+  Future<void> _openPath(String path, {double restoreOffset = 0}) async {
+    final extension = path.split('.').last.toLowerCase();
+    if (!const {'pdf', 'epub', 'txt', 'md', 'html', 'htm', 'docx'}.contains(extension)) {
+      _showError('صيغة الملف غير مدعومة');
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+      _path = null;
+      _sections = const [];
+      _query = '';
+      _search.clear();
+    });
+    try {
+      final file = File(path);
+      final length = await file.length();
+      final limit = extension == 'pdf' ? 250 * 1024 * 1024 : ReaderParser.maxStructuredFileBytes;
+      if (length <= 0 || length > limit) {
+        throw const FormatException('حجم الملف فارغ أو يتجاوز الحد الآمن للقراءة');
+      }
+      final sections = extension == 'pdf' ? const <ReaderSection>[] : ReaderParser.parse(extension, await file.readAsBytes());
+      if (!mounted) return;
+      setState(() {
+        _path = path;
+        _name = path.split(Platform.pathSeparator).last;
+        _extension = extension;
+        _sections = sections;
+        _restoreOffset = restoreOffset;
+        _loading = false;
+      });
+      await _api.setPref('reader_last_path', path);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_scroll.hasClients) return;
+        _scroll.jumpTo(restoreOffset.clamp(0, _scroll.position.maxScrollExtent));
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error is FormatException ? error.message : 'تعذر قراءة الملف: $error';
+      });
+    }
+  }
+
+  void _scheduleBookmark() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 900), () {
+      if (_path != null && _scroll.hasClients) {
+        _api.setPref('reader_last_offset', _scroll.offset.toStringAsFixed(1));
+      }
+    });
+  }
+
+  Future<void> _saveFont(double value) async {
+    setState(() => _fontSize = value);
+    await _api.setPref('reader_font_size', value.toStringAsFixed(1));
+  }
+
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  TextSpan _highlight(String source, Color normal, Color accent) {
+    final query = _query.trim();
+    if (query.isEmpty) return TextSpan(text: source, style: TextStyle(color: normal, height: 1.9));
+    final matches = RegExp(RegExp.escape(query), caseSensitive: false).allMatches(source);
+    if (matches.isEmpty) return TextSpan(text: source, style: TextStyle(color: normal, height: 1.9));
+    final spans = <TextSpan>[];
+    var cursor = 0;
+    for (final match in matches) {
+      if (match.start > cursor) spans.add(TextSpan(text: source.substring(cursor, match.start)));
+      spans.add(TextSpan(
+        text: source.substring(match.start, match.end),
+        style: TextStyle(backgroundColor: accent.withValues(alpha: .22), fontWeight: FontWeight.w700),
+      ));
+      cursor = match.end;
+    }
+    if (cursor < source.length) spans.add(TextSpan(text: source.substring(cursor)));
+    return TextSpan(style: TextStyle(color: normal, height: 1.9), children: spans);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.nz;
+    return Stack(
+      children: [
+        SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+                child: Row(
+                  children: [
+                    Icon(Icons.menu_book_rounded, color: p.accent, size: 25),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(S.reader, style: TextStyle(color: p.ink, fontSize: 20, fontWeight: FontWeight.w700)),
+                    ),
+                    FilledButton.tonalIcon(
+                      onPressed: _loading ? null : _pick,
+                      icon: const Icon(Icons.folder_open_rounded, size: 18),
+                      label: const Text('فتح ملف'),
+                    ),
+                  ],
+                ),
+              ),
+              if (_path != null && _extension != 'pdf') ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: TextField(
+                    controller: _search,
+                    onChanged: (value) => setState(() => _query = value),
+                    decoration: InputDecoration(
+                      hintText: 'ابحث داخل الملف',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _query.isEmpty
+                          ? null
+                          : IconButton(onPressed: () { _search.clear(); setState(() => _query = ''); }, icon: const Icon(Icons.close)),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 2),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.text_fields_rounded, size: 17),
+                      Expanded(
+                        child: Slider(
+                          min: 14,
+                          max: 26,
+                          divisions: 12,
+                          value: _fontSize.clamp(14, 26),
+                          onChanged: _saveFont,
+                        ),
+                      ),
+                      Text(_fontSize.toStringAsFixed(0), style: TextStyle(color: p.mute)),
+                    ],
+                  ),
+                ),
+              ],
+              if (_name != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+                  child: Text(_name!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: p.mute, fontSize: 12)),
+                ),
+              Expanded(child: _body(p)),
+            ],
+          ),
+        ),
+        const Positioned(right: 16, bottom: 16, child: ChannelButton()),
+      ],
+    );
+  }
+
+  Widget _body(NzPalette p) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_error != null) return Center(child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: p.mute)),
+    ));
+    if (_path == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.auto_stories_rounded, size: 58, color: p.mute),
+              const SizedBox(height: 14),
+              Text('اقرأ ملفاتك على الهاتف دون اتصال', style: TextStyle(color: p.ink, fontWeight: FontWeight.w700, fontSize: 17)),
+              const SizedBox(height: 8),
+              Text('PDF و EPUB و DOCX و TXT و Markdown و HTML', textAlign: TextAlign.center,
+                  style: TextStyle(color: p.mute, height: 1.7)),
+              const SizedBox(height: 18),
+              FilledButton.icon(onPressed: _pick, icon: const Icon(Icons.folder_open), label: const Text('اختيار ملف')),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_extension == 'pdf') {
+      return PdfViewer.file(File(_path!));
+    }
+    final query = _query.trim().toLowerCase();
+    final count = query.isEmpty ? 0 : _sections.fold<int>(0, (total, section) =>
+        total + RegExp(RegExp.escape(query), caseSensitive: false).allMatches(section.text).length);
+    return Column(
+      children: [
+        if (query.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
+            child: Align(alignment: Alignment.centerRight, child: Text('نتائج البحث: $count', style: TextStyle(color: p.mute, fontSize: 12))),
+          ),
+        Expanded(
+          child: ListView.builder(
+            controller: _scroll,
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 100),
+            itemCount: _sections.length,
+            itemBuilder: (context, index) {
+              final section = _sections[index];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_sections.length > 1)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(section.title, style: TextStyle(color: p.accent, fontSize: _fontSize + 2, fontWeight: FontWeight.w700)),
+                      ),
+                    SelectableText.rich(
+                      _highlight(section.text, p.ink, p.accent),
+                      textDirection: TextDirection.rtl,
+                      style: TextStyle(fontSize: _fontSize),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
