@@ -28,6 +28,9 @@ class EngineApi {
   /// Bumped whenever native code reports a change to any download row.
   final ValueNotifier<int> changes = ValueNotifier<int>(0);
 
+  Future<String> importTorrent(String path, String name) async =>
+      await _channel.invokeMethod<String>('importTorrent', {'path': path, 'name': name}) ?? '';
+
   Future<VideoInfo> info(String url) async {
     final raw = await _channel.invokeMethod<String>('info', {'url': url});
     final json = jsonDecode(raw!) as Map<String, dynamic>;
