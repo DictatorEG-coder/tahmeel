@@ -108,8 +108,12 @@ def test_all_ytdlp_requests_use_browser_impersonation_when_available(monkeypatch
 
 
 
-def test_failed_operations_return_redacted_diagnostics():
+def test_failed_operations_return_redacted_diagnostics(monkeypatch):
     import json
+
+    # This test isolates diagnostics from the fake yt-dlp module installed by
+    # other tests; the fake transport must not be treated as real impersonation support.
+    monkeypatch.setattr(engine, "_curl_cffi_available", lambda: False)
 
     @engine._logged(always=True)
     def fail(lg):
