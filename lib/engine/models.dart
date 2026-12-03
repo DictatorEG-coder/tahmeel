@@ -19,13 +19,14 @@ class QualityOption {
 }
 
 class PlaylistItem {
-  const PlaylistItem({required this.url, required this.title, this.duration, this.thumbnail, this.groupTitle});
+  const PlaylistItem({required this.url, required this.title, this.duration, this.thumbnail, this.groupTitle, this.optionId});
 
   final String url;
   final String title;
   final double? duration;
   final String? thumbnail;
   final String? groupTitle;
+  final String? optionId;
 
   factory PlaylistItem.fromJson(Map<String, dynamic> j) => PlaylistItem(
     url: j['url'] as String,
@@ -33,6 +34,7 @@ class PlaylistItem {
     duration: (j['duration'] as num?)?.toDouble(),
     thumbnail: j['thumbnail'] as String?,
     groupTitle: j['groupTitle'] as String?,
+    optionId: j['optionId'] as String?,
   );
 }
 
@@ -56,6 +58,7 @@ class VideoInfo {
   final List<PlaylistItem> items;
 
   bool get isPlaylist => items.isNotEmpty;
+  bool get isTorrent => site?.startsWith('BitTorrent') == true;
 
   factory VideoInfo.fromJson(String url, Map<String, dynamic> j) => VideoInfo(
     url: url,
