@@ -55,4 +55,4 @@ note on its row until the item is deleted.
 
 Magnet links are routed to the native, MIT-licensed libtorrent4j engine. It resolves torrent metadata on-device, selects the largest supported audio/video file, and downloads that file into the same private work directory used by the existing queue. The current history model represents one saved media file per queue row, so multi-file selection and downloading every file in a torrent are not yet exposed. Private-torrent tracker metadata is respected by libtorrent; no tracker injection or access-control bypass is performed.
 
-The torrent engine is currently limited to Magnet URIs. Direct .torrent-file import, multi-file selection, pause/resume persistence, and real-device network verification remain pending.
+The torrent engine accepts Magnet URIs and direct HTTP(S) .torrent-file URLs. It currently selects the largest supported media file; multi-file selection, pause/resume persistence across process death, and real-device network verification remain pending.
