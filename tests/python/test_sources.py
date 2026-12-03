@@ -65,7 +65,7 @@ def test_extract_with_embeds_uses_supported_player_after_catalog_failure(monkeyp
                 raise ValueError("catalog has no supported video")
             return {"id": "episode", "formats": [{"format_id": "1"}]}
 
-    monkeypatch.setattr(engine, "_embedded_candidates", lambda url, ydl=None: ["https://player.test/embed/1"])
+    monkeypatch.setattr(engine, "_embedded_candidate_records", lambda url, ydl=None: [{"url": "https://player.test/embed/1", "referer": url}])
     result = engine._extract_with_embeds(FakeYdl(), "https://catalog.test/watch/1", engine._Collect())
     assert result["id"] == "episode"
 
@@ -149,3 +149,81 @@ def test_embedded_candidates_scans_bounded_same_origin_player_script(monkeypatch
     assert engine._embedded_candidates("https://catalog.test/watch/1") == [
         "https://cdn.test/episode.m3u8"
     ]
+
+
+def test_candidate_url_rejects_local_and_non_http_targets():
+    assert engine._candidate_url("https://catalog.test/watch", "http://127.0.0.1/admin") is None
+    assert engine._candidate_url("https://catalog.test/watch", "http://localhost/player") is None
+    assert engine._candidate_url("https://catalog.test/watch", "javascript:alert(1)") is None
+    assert engine._candidate_url("https://catalog.test/watch", "https://cdn.test/video.m3u8") == "https://cdn.test/video.m3u8"
+
+
+def test_embedded_candidate_records_follow_two_nested_player_hops(monkeypatch):
+    class Headers:
+        def __init__(self, content_type):
+            self.content_type = content_type
+
+        def get(self, key, default=""):
+            return self.content_type if key == "Content-Type" else default
+
+    class Response:
+        def __init__(self, body, content_type="text/html"):
+            self.body = body
+            self.headers = Headers(content_type)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, limit):
+            return self.body[:limit]
+
+    pages = {
+        "https://catalog.test/watch/1": b'<iframe src="/embed/1"></iframe>',
+        "https://catalog.test/embed/1": b'<iframe src="/player/2"></iframe>',
+        "https://catalog.test/player/2": b'<video><source src="https://cdn.test/master.m3u8"></video>',
+    }
+    requests = []
+
+    def fake_open(request, timeout=None):
+        requests.append(request)
+        url = request.full_url
+        if url in pages:
+            return Response(pages[url])
+        if url == "https://cdn.test/master.m3u8":
+            return Response(b"#EXTM3U", "application/vnd.apple.mpegurl")
+        raise AssertionError(f"unexpected URL: {url}")
+
+    monkeypatch.setattr(engine.urllib.request, "urlopen", fake_open)
+    records = engine._embedded_candidate_records("https://catalog.test/watch/1")
+    by_url = {item["url"]: item["referer"] for item in records}
+    assert by_url["https://catalog.test/embed/1"] == "https://catalog.test/watch/1"
+    assert by_url["https://catalog.test/player/2"] == "https://catalog.test/embed/1"
+    assert by_url["https://cdn.test/master.m3u8"] == "https://catalog.test/player/2"
+    assert requests[1].headers.get("Referer") == "https://catalog.test/embed/1"
+
+
+def test_nested_player_extraction_passes_immediate_referer_to_download(monkeypatch):
+    class FakeYdl:
+        params = {}
+
+        def extract_info(self, url, download=False):
+            if url == "https://catalog.test/watch/1":
+                raise ValueError("catalog page has no supported video")
+            if url == "https://player.test/embed/1":
+                assert self.params["http_headers"]["Referer"] == "https://catalog.test/watch/1"
+                raise ValueError("outer player embeds another player")
+            if url == "https://player.test/inner/2":
+                assert self.params["http_headers"]["Referer"] == "https://player.test/embed/1"
+                return {"id": "episode", "formats": [{"format_id": "hls"}]}
+            raise AssertionError(url)
+
+    monkeypatch.setattr(engine, "_embedded_candidate_records", lambda url, ydl=None: [
+        {"url": "https://player.test/embed/1", "referer": "https://catalog.test/watch/1"},
+        {"url": "https://player.test/inner/2", "referer": "https://player.test/embed/1"},
+    ])
+    result = engine._extract_with_embeds(FakeYdl(), "https://catalog.test/watch/1", engine._Collect())
+    assert result["id"] == "episode"
+    assert result["_tahmeel_referer"] == "https://player.test/embed/1"
