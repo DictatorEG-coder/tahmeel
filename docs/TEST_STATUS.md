@@ -150,3 +150,10 @@ A CI green build does not establish that the named streaming sites work. Do not 
 - Added fixture-based tests for two nested player hops, correct immediate-parent Referer, and URL safety. Existing extraction fallback test now stubs the candidate-record interface.
 - Test execution status: **pending**. GitHub Actions has not yet returned a workflow run for the latest branch commits. No Python/Flutter/Android pass is claimed for this change.
 - Physical-device verification remains required; nested discovery is a generic improvement, not proof that Anime4up, EgyBest, FaselHD, Stardima, or any supplied host link downloads successfully.
+
+
+## Extraction follow-up CI evidence — 2026-12-03
+
+- Run `47060110305`, source commit `7b6ee466433093fa75294a4e2b198e1dd3c177a0`: Python suite passed (51 tests); Dart format, Flutter analyze, and Flutter tests passed. Android job was cancelled after subsequent branch commits superseded the run, so no APK/build pass is claimed for that run.
+- Later changes (season-group metadata/selection UI, nested-season flattening tests, direct PDF/EPUB recognition and MIME handling) are committed but still pending CI verification.
+- Physical device tests remain pending for every target site and for PDF/EPUB output. The current CI evidence does not confirm any named streaming site.
