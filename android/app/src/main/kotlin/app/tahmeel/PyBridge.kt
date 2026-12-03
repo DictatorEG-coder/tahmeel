@@ -35,16 +35,24 @@ object PyBridge {
     fun engineNote(ctx: Context): String =
         runCatching { engine(ctx); loader(ctx).callAttr("note").toString() }.getOrDefault("unavailable")
 
-    fun info(ctx: Context, url: String): JSONObject = when {
-        TorrentEngine.accepts(url) -> TorrentEngine.info(ctx, url)
-        HttpDownloadEngine.accepts(url) -> HttpDownloadEngine.info(url)
-        else -> repairing(ctx) { JSONObject(engine(ctx).callAttr("info", url).toString()) }
-    }
+    /** Public entry points always go through the router so all compatible fallbacks are centralized. */
+    fun info(ctx: Context, url: String): JSONObject = EngineRouter.info(ctx, url)
 
-    fun download(ctx: Context, url: String, optionId: String, outDir: String, cb: ProgressCallback): JSONObject = when {
-        TorrentEngine.accepts(url) -> TorrentEngine.download(ctx, url, optionId, outDir, cb)
-        HttpDownloadEngine.accepts(url) -> HttpDownloadEngine.download(url, optionId, outDir, cb)
-        else -> repairing(ctx) { JSONObject(engine(ctx).callAttr("download", url, optionId, outDir, cb).toString()) }
+    fun download(ctx: Context, url: String, optionId: String, outDir: String, cb: ProgressCallback): JSONObject =
+        EngineRouter.download(ctx, url, optionId, outDir, cb)
+
+    /** Internal yt-dlp adapter used by EngineRouter; never call the router from here. */
+    internal fun ytDlpInfo(ctx: Context, url: String): JSONObject =
+        repairing(ctx) { JSONObject(engine(ctx).callAttr("info", url).toString()) }
+
+    internal fun ytDlpDownload(
+        ctx: Context,
+        url: String,
+        optionId: String,
+        outDir: String,
+        cb: ProgressCallback,
+    ): JSONObject = repairing(ctx) {
+        JSONObject(engine(ctx).callAttr("download", url, optionId, outDir, cb).toString())
     }
 
     private fun guarded(block: () -> JSONObject): JSONObject = try {
