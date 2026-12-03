@@ -58,3 +58,5 @@ Limitations:
 - Physical-device checks on Android 13, including a large PDF, multi-chapter EPUB, DOCX, text/HTML files, file-picker cancellation, app restart, low memory, and storage pressure.
 - No feature is marked device-verified based on CI alone.
 - Direct HTTP video URLs now have an optional remote clip operation: start/end timestamps are passed to Media3 Transformer, which exports an MP4 to the configured save location. The UI explicitly limits this first version to direct video URLs; watch-page/HLS/DASH clip extraction remains future work, and actual bytes saved depend on source seek/range support.
+
+- The home screen can import a local `.torrent` file. It is copied into app-private storage before the native adapter reads its metadata; remote `.torrent` URLs and Magnet links remain supported.
