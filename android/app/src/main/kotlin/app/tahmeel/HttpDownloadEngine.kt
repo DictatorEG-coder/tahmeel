@@ -24,27 +24,17 @@ object HttpDownloadEngine {
 
     fun info(source: String): JSONObject {
         val url = URL(source)
-        val connection = open(url).apply { requestMethod = "HEAD" }
-        try {
-            val code = connection.responseCode
-            require(code in 200..299) { "تعذر فحص الرابط المباشر: HTTP $code" }
-            val name = fileName(connection.getHeaderField("Content-Disposition"), url)
-            val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-            val mime = connection.contentType?.substringBefore(';')?.lowercase(Locale.ROOT).orEmpty()
-            val kind = when {
-                ext in audio || mime.startsWith("audio/") -> "audio"
-                else -> "video"
-            }
-            return JSONObject().put("ok", true).put("type", "single")
-                .put("title", name.substringBeforeLast('.', name))
-                .put("site", "HTTP").put("thumbnail", JSONObject.NULL)
-                .put("duration", JSONObject.NULL).put("uploader", "Direct link")
-                .put("options", JSONArray().put(JSONObject()
-                    .put("id", "http").put("kind", kind).put("quality", 0)
-                    .put("label", "Original").put("size", connection.contentLengthLong.takeIf { it >= 0L } ?: JSONObject.NULL)))
-        } finally {
-            connection.disconnect()
-        }
+        val metadata = metadata(url)
+        val name = metadata.first
+        val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val kind = if (ext in audio) "audio" else "video"
+        return JSONObject().put("ok", true).put("type", "single")
+            .put("title", name.substringBeforeLast('.', name))
+            .put("site", "HTTP").put("thumbnail", JSONObject.NULL)
+            .put("duration", JSONObject.NULL).put("uploader", "Direct link")
+            .put("options", JSONArray().put(JSONObject()
+                .put("id", "http").put("kind", kind).put("quality", 0)
+                .put("label", "Original").put("size", metadata.second ?: JSONObject.NULL)))
     }
 
     fun download(
@@ -56,9 +46,7 @@ object HttpDownloadEngine {
         require(optionId == "http") { "خيار التنزيل المباشر غير معروف" }
         val root = File(outDir).canonicalFile.apply { mkdirs() }
         val initial = URL(source)
-        val probe = open(initial).apply { requestMethod = "HEAD" }
-        val suggested = try { fileName(probe.getHeaderField("Content-Disposition"), initial) }
-        finally { probe.disconnect() }
+        val suggested = metadata(initial).first
         val safeName = suggested.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").take(180)
             .ifBlank { "download.bin" }
         val output = File(root, safeName).canonicalFile
@@ -111,6 +99,25 @@ object HttpDownloadEngine {
             val ext = output.extension.lowercase(Locale.ROOT)
             return JSONObject().put("ok", true).put("files", JSONArray().put(output.absolutePath))
                 .put("title", output.nameWithoutExtension).put("audio_only", ext in audio)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun metadata(url: URL): Pair<String, Long?> {
+        val connection = open(url).apply { requestMethod = "HEAD" }
+        return try {
+            val code = connection.responseCode
+            if (code in 200..299) {
+                fileName(connection.getHeaderField("Content-Disposition"), url) to
+                    connection.contentLengthLong.takeIf { it >= 0L }
+            } else {
+                fileName(null, url) to null
+            }
+        } catch (_: Exception) {
+            // Some file hosts reject HEAD even though GET is allowed. Keep the
+            // URL filename and let the actual download request report the result.
+            fileName(null, url) to null
         } finally {
             connection.disconnect()
         }
