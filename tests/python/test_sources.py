@@ -114,3 +114,38 @@ def test_embedded_candidates_finds_javascript_player_file_assignment(monkeypatch
     assert engine._embedded_candidates("https://catalog.test/watch/1") == [
         "https://cdn.test/movie.m3u8"
     ]
+
+
+def test_embed_parser_collects_same_origin_player_scripts():
+    parser = engine._EmbedParser()
+    parser.feed('<script src="/assets/player.js"></script>')
+    assert parser.scripts == ["/assets/player.js"]
+
+
+def test_embedded_candidates_scans_bounded_same_origin_player_script(monkeypatch):
+    class Headers:
+        def __init__(self, content_type):
+            self.content_type = content_type
+        def get(self, key, default=""):
+            return self.content_type if key == "Content-Type" else default
+
+    class Response:
+        def __init__(self, body, content_type):
+            self.body = body
+            self.headers = Headers(content_type)
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def read(self, limit):
+            return self.body[:limit]
+
+    def fake_open(request, timeout=None):
+        if request.full_url.endswith("/assets/player.js"):
+            return Response(b'player = {file: "https://cdn.test/episode.m3u8"};', "application/javascript")
+        return Response(b'<script src="/assets/player.js"></script>', "text/html")
+
+    monkeypatch.setattr(engine.urllib.request, "urlopen", fake_open)
+    assert engine._embedded_candidates("https://catalog.test/watch/1") == [
+        "https://cdn.test/episode.m3u8"
+    ]
