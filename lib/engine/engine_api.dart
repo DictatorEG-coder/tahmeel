@@ -12,6 +12,7 @@ class EngineApi {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'changed') changes.value++;
       if (call.method == 'clipboardUrl') _clipboard.add(call.arguments as String);
+      if (call.method == 'openReaderPath') _readerPaths.add(call.arguments as String);
       if (call.method == 'toolProgress') toolProgress.value = (call.arguments as num).toInt();
     });
   }
@@ -21,9 +22,13 @@ class EngineApi {
   final MethodChannel _channel = const MethodChannel('app.tahmeel/engine');
 
   final StreamController<String> _clipboard = StreamController<String>.broadcast();
+  final StreamController<String> _readerPaths = StreamController<String>.broadcast();
 
   /// Links found in a fresh clipboard when the app gains focus.
   Stream<String> get onClipboardUrl => _clipboard.stream;
+
+  /// Local archive path imported through Android's Open with action.
+  Stream<String> get onOpenReaderPath => _readerPaths.stream;
 
   /// Bumped whenever native code reports a change to any download row.
   final ValueNotifier<int> changes = ValueNotifier<int>(0);
