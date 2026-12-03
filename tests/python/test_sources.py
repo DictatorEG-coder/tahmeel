@@ -275,3 +275,85 @@ def test_single_top_level_season_with_nested_episodes_is_a_playlist():
     flattened = list(engine._flatten_playlist_entries(entries))
     assert len(flattened) == 2
     assert [group for _, group in flattened] == ["Season 1", "Season 1"]
+
+
+def test_gallery_info_extracts_ordered_reader_pages(monkeypatch):
+    class Headers:
+        def get(self, key, default=""):
+            return "text/html" if key == "Content-Type" else default
+
+    class Response:
+        headers = Headers()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, limit):
+            return b"""<html><head><title>Chapter 1</title></head>
+            <body><div class='chapter-reader'>
+            <img data-src='/pages/001.jpg'><img data-src='/pages/002.jpg'>
+            </div></body></html>"""
+
+    monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *a, **k: Response())
+    result = engine._gallery_info("https://manga.test/series/chapter-1")
+    assert result["title"] == "Chapter 1"
+    assert result["images"] == [
+        "https://manga.test/pages/001.jpg", "https://manga.test/pages/002.jpg"
+    ]
+
+
+def test_gallery_download_creates_complete_ordered_cbz(monkeypatch, tmp_path):
+    import zipfile
+
+    monkeypatch.setattr(engine, "_gallery_info", lambda url: {
+        "title": "Chapter 7",
+        "images": ["https://cdn.test/001.jpg", "https://cdn.test/002.jpg"],
+    })
+
+    class Headers:
+        def get(self, key, default=""):
+            return "image/jpeg" if key == "Content-Type" else default
+
+    class Response:
+        headers = Headers()
+
+        def __init__(self, body):
+            self.body = body
+            self.sent = False
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def close(self):
+            pass
+
+        def read(self, limit):
+            if self.sent:
+                return b""
+            self.sent = True
+            return self.body
+
+    payloads = {
+        "https://cdn.test/001.jpg": b"first-image-bytes",
+        "https://cdn.test/002.jpg": b"second-image-bytes",
+    }
+
+    def fake_open(request, timeout=None):
+        return Response(payloads[request.full_url])
+
+    monkeypatch.setattr(engine.urllib.request, "urlopen", fake_open)
+    result = engine._download_gallery(
+        "https://manga.test/chapter-7", str(tmp_path), lambda percent, speed: False, engine._Collect()
+    )
+    assert result["ok"] is True
+    assert result["files"][0].endswith(".cbz")
+    with zipfile.ZipFile(result["files"][0]) as archive:
+        assert archive.namelist() == ["0001.jpg", "0002.jpg"]
+        assert archive.read("0001.jpg") == b"first-image-bytes"
+        assert archive.read("0002.jpg") == b"second-image-bytes"
