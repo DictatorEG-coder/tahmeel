@@ -29,6 +29,7 @@ No verified, maintained Android ARM64 aria2 binary or Android integration was pr
 The reader is local-first and does not upload files or require an account.
 
 - PDF: rendered with pdfrx/PDFium.
+- CBZ and image-only ZIP: image entries are validated by file signature, naturally sorted (page 2 before page 10), and displayed as vertically scrollable pages with pinch zoom.
 - EPUB: ZIP container and OPF spine parsed locally; chapters are shown in reading order.
 - DOCX: word/document.xml paragraphs are extracted locally.
 - TXT / Markdown: UTF-8 text is shown as selectable text.
@@ -44,6 +45,8 @@ Limitations:
 - EPUB navigation is currently spine-based; advanced navigation landmarks, annotations, and highlights are not implemented.
 - PDF reading position is not yet restored between sessions.
 - Files that exist only in a cloud provider and do not yield a readable local path may need to be downloaded to the device first.
+- CBR/RAR is not supported by the current reader; ZIP-based CBZ is supported by the new reader path.
+- The reader header now exposes an explicit back arrow when a document is open, returning to the reader landing view.
 
 ## Verification gates
 
