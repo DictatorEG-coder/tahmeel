@@ -199,3 +199,15 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Added Python regression coverage for nested player traversal/Referer safety and nested season flattening, plus a Flutter model test for season metadata.
 - CI run `47060110305` on commit `7b6ee466433093fa75294a4e2b198e1dd3c177a0`: Python engine tests passed (51); Dart format, Flutter analyze and Flutter tests passed; Android job was cancelled when later commits superseded the run. The later season-grouping and PDF/EPUB commits have not yet been CI-verified.
 - Physical-device download tests remain pending. Site-specific extraction, complete series-season discovery from Stardima pages, Manga/Comics gallery extraction, and book pages that do not expose direct PDF/EPUB files remain outstanding. No site is confirmed solely by this work.
+
+
+## Manga/comic and document download expansion — 2026-12-03
+
+- Added a bounded public chapter-page parser for ordinary HTML readers: image URLs are discovered from `src`, `data-src`, `data-original`, `data-lazy-src`, and `srcset`; chapter pages are packaged in reading order into a `.cbz` archive.
+- Added a public series-page parser for `/manga/`, `/comic/`, and `/comics/` paths. It lists chapter links as a selectable batch; each selected chapter is downloaded into its own CBZ. The existing grouped playlist picker provides select-all/select-none and group-level selection.
+- CBZ extraction is bounded to 300 pages, 40 MiB per page, and 600 MiB total; it checks non-empty image responses, preserves ordering, reports progress/cancellation, and removes partial archives on failure.
+- Direct image URLs (JPG/JPEG/PNG/WebP/AVIF/GIF) are recognized by the native HTTP downloader. Direct PDF and EPUB URLs are recognized and saved with their correct MIME types. These paths require a direct publicly accessible file URL; a protected in-browser reader is not treated as a file.
+- UI wording now says content rather than only video, and the chapter archive preview uses a book icon.
+- Regression fixtures added for gallery page ordering, CBZ packaging, manga chapter collection discovery, nested seasons, and model group metadata.
+- Current branch head: `ef0541fa0aced6c11c7bdbfeebe19bede30cce46`. The previous CI run `47060110305` verified 51 Python tests and Flutter checks on an earlier nested-player commit; it did not build an APK. No workflow run has yet been returned for the current head, so all later season/gallery/PDF/EPUB changes remain unverified by CI.
+- Outstanding: site-specific dynamic readers, series pages whose chapter links/images are created only by JavaScript, sites without ordinary image URLs, book viewers that do not expose direct files, and all device-level downloads. Anime4up, EgyBest, FaselHD, Stardima, MegaMax, and the supplied gamingfree URL remain unconfirmed until exact real links complete downloads on-device.
