@@ -13,8 +13,12 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 // One channel implementation shared by the main app and the share sheet so both see the same SQLite store.
 class EngineChannel(
@@ -25,12 +29,18 @@ class EngineChannel(
 ) {
     private val ctx: Context = activity.applicationContext
     private val store = Store.get(ctx)
-    private val worker = Executors.newCachedThreadPool()
+    // Bound both active workers and queued work; a fixed pool alone still has an unbounded queue.
+    private val worker = ThreadPoolExecutor(
+        3, 3, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32),
+        ThreadPoolExecutor.AbortPolicy(),
+    )
     private val main = Handler(Looper.getMainLooper())
     private val channel = MethodChannel(messenger, "app.tahmeel/engine")
     private var pendingPick: MethodChannel.Result? = null
     private var pendingMedia: MethodChannel.Result? = null
     private val toolCancel = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var readerReady = false
+    @Volatile private var pendingReaderPath: String? = null
 
     init {
         if (attachEvents) Events.sink = { id -> main.post { channel.invokeMethod("changed", id) } }
@@ -38,6 +48,10 @@ class EngineChannel(
     }
 
     fun push(method: String, arg: Any?) {
+        if (method == "openReaderPath" && !readerReady) {
+            pendingReaderPath = arg as? String
+            return
+        }
         main.post { channel.invokeMethod(method, arg) }
     }
 
@@ -50,13 +64,17 @@ class EngineChannel(
                 waiting.success(null)
                 return
             }
-            worker.execute {
-                val answer = try {
-                    Tools.describe(Tools.info(ctx, picked)).put("uri", picked.toString()).toString()
-                } catch (e: Exception) {
-                    null
+            try {
+                worker.execute {
+                    val answer = try {
+                        Tools.describe(Tools.info(ctx, picked)).put("uri", picked.toString()).toString()
+                    } catch (e: Exception) {
+                        null
+                    }
+                    main.post { if (answer != null) waiting.success(answer) else waiting.error("unreadable", "unreadable media", null) }
                 }
-                main.post { if (answer != null) waiting.success(answer) else waiting.error("unreadable", "unreadable media", null) }
+            } catch (_: RejectedExecutionException) {
+                waiting.error("busy", "Too many background tasks; try again shortly", null)
             }
             return
         }
@@ -82,6 +100,32 @@ class EngineChannel(
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "readerReady" -> {
+                readerReady = true
+                pendingReaderPath?.let { path ->
+                    pendingReaderPath = null
+                    push("openReaderPath", path)
+                }
+                result.success(true)
+            }
+            "importTorrent" -> background(result) {
+                val sourcePath = call.argument<String>("path") ?: error("مسار ملف التورنت غير موجود")
+                val source = File(sourcePath).canonicalFile
+                require(source.isFile && source.extension.equals("torrent", ignoreCase = true)) {
+                    "الملف المحدد ليس ملف تورنت صالحًا"
+                }
+                require(source.length() in 1L..(16L * 1024L * 1024L)) {
+                    "حجم ملف التورنت فارغ أو أكبر من 16 ميجابايت"
+                }
+                val folder = File(ctx.filesDir, "torrents").apply { mkdirs() }.canonicalFile
+                val rawName = call.argument<String>("name") ?: "imported.torrent"
+                val safeName = File(rawName).name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
+                    .take(100).ifBlank { "imported.torrent" }
+                val target = File(folder, "${UUID.randomUUID()}_$safeName").canonicalFile
+                require(target.parentFile == folder) { "مسار ملف التورنت غير آمن" }
+                source.copyTo(target, overwrite = false)
+                target.absolutePath
+            }
             "info" -> background(result) {
                 PyBridge.info(ctx, call.argument<String>("url")!!).toString()
             }
@@ -98,7 +142,12 @@ class EngineChannel(
             "enqueueBatch" -> background(result) {
                 val batchId = UUID.randomUUID().toString()
                 val items = call.argument<List<Map<String, Any?>>>("items")!!.map {
-                    Triple(it["url"] as String, it["title"] as? String ?: "", it["thumb"] as? String)
+                    BatchItem(
+                        url = it["url"] as String,
+                        title = it["title"] as? String ?: "",
+                        thumb = it["thumb"] as? String,
+                        optionId = it["optionId"] as? String,
+                    )
                 }
                 store.insertBatch(batchId, call.argument<String>("title") ?: "", call.argument<String>("optionId")!!, items)
                 DownloadService.start(ctx)
@@ -132,6 +181,9 @@ class EngineChannel(
                 val json = if (call.argument<Boolean>("refresh") == true) AppUpdater.check(ctx) else AppUpdater.available(ctx)
                 json?.toString()
             }
+            "installUpdate" -> background(result) {
+                if (BuildConfig.STORE) "no_update" else AppUpdater.install(ctx)
+            }
             "list" -> background(result) { store.list().toString() }
             "cancel" -> background(result) {
                 val id = call.argument<String>("id")!!
@@ -154,6 +206,7 @@ class EngineChannel(
                 if (row != null && row.optString("status") == "done") {
                     row.optString("path").takeIf { it.isNotEmpty() && it != "null" }?.let { MediaSaver.delete(ctx, it) }
                 }
+                File(ctx.filesDir, "download-work/$id").deleteRecursively()
                 store.delete(id)
                 Events.changed(id)
                 true
@@ -164,6 +217,7 @@ class EngineChannel(
                     if (row != null && row.optString("status") == "done") {
                         row.optString("path").takeIf { it.isNotEmpty() && it != "null" }?.let { MediaSaver.delete(ctx, it) }
                     }
+                    File(ctx.filesDir, "download-work/$id").deleteRecursively()
                     store.delete(id)
                 }
                 Events.changed("many")
@@ -188,9 +242,13 @@ class EngineChannel(
             "toolRun" -> {
                 val args = call.arguments as Map<*, *>
                 toolCancel.set(false)
-                worker.execute {
-                    val answer = Tools.run(ctx, args, toolCancel) { push("toolProgress", it) }.toString()
-                    main.post { result.success(answer) }
+                try {
+                    worker.execute {
+                        val answer = Tools.run(ctx, args, toolCancel) { push("toolProgress", it) }.toString()
+                        main.post { result.success(answer) }
+                    }
+                } catch (_: RejectedExecutionException) {
+                    result.error("busy", "Too many background tasks; try again shortly", null)
                 }
             }
             "toolCancel" -> {
@@ -249,13 +307,17 @@ class EngineChannel(
     }
 
     private fun background(result: MethodChannel.Result, block: () -> Any?) {
-        worker.execute {
-            try {
-                val value = block()
-                main.post { result.success(value) }
-            } catch (e: Exception) {
-                main.post { result.error("native", e.message, null) }
+        try {
+            worker.execute {
+                try {
+                    val value = block()
+                    main.post { result.success(value) }
+                } catch (e: Exception) {
+                    main.post { result.error("native", e.message, null) }
+                }
             }
+        } catch (_: RejectedExecutionException) {
+            result.error("busy", "Too many background tasks; try again shortly", null)
         }
     }
 

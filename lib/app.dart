@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -6,6 +8,7 @@ import 'core/theme.dart';
 import 'engine/engine_api.dart';
 import 'ui/downloads_page.dart';
 import 'ui/home_page.dart';
+import 'ui/reader_page.dart';
 import 'ui/settings_page.dart';
 import 'ui/tools_page.dart';
 
@@ -39,11 +42,21 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int _index = 0;
+  StreamSubscription<String>? _readerSubscription;
 
   @override
   void initState() {
     super.initState();
     EngineApi.instance.askNotifications();
+    _readerSubscription = EngineApi.instance.onOpenReaderPath.listen((_) {
+      if (mounted) setState(() => _index = 4);
+    });
+  }
+
+  @override
+  void dispose() {
+    _readerSubscription?.cancel();
+    super.dispose();
   }
 
   @override
@@ -57,6 +70,7 @@ class _ShellState extends State<Shell> {
           const DownloadsPage(),
           const ToolsPage(),
           SettingsPage(active: _index == 3),
+          const ReaderPage(),
         ],
       ),
       bottomNavigationBar: NavigationBarTheme(
@@ -99,6 +113,11 @@ class _ShellState extends State<Shell> {
               icon: Icon(Icons.settings_outlined),
               selectedIcon: Icon(Icons.settings_rounded),
               label: S.settings,
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.menu_book_outlined),
+              selectedIcon: Icon(Icons.menu_book_rounded),
+              label: S.reader,
             ),
           ],
         ),

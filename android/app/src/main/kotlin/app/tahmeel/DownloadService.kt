@@ -1,5 +1,6 @@
 package app.tahmeel
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -43,12 +44,18 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
             val id = intent.getStringExtra(EXTRA_ID)
-            if (id != null && cancels[id] != null) {
-                cancels[id]?.set(true)
-                // The engine may sit in a network call for a while before it sees the flag; the row reads canceled right away.
-                store.finish(id, "canceled")
-                Events.changed(id)
+            if (id != null) {
+                val accepted = synchronized(lock) {
+                    val flag = cancels[id] ?: return@synchronized false
+                    flag.set(true)
+                    store.requestCancel(id)
+                    true
+                }
+                if (accepted) Events.changed(id)
             }
+            // A cancel command can create this service when no worker is alive.
+            // Stop that idle instance without stopping a service that owns active workers.
+            if (pending.get() == 0) stopSelf(startId)
             return START_NOT_STICKY
         }
         startForeground(NOTIF_ID, progressNotification("تحميل", 0, true), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -76,40 +83,71 @@ class DownloadService : Service() {
 
     // Android 15 limits dataSync services to 6h/day; stop promptly instead of being killed.
     override fun onTimeout(startId: Int, fgsType: Int) {
+        // Android requires a dataSync foreground service to stop promptly at its time limit.
+        // Signal cooperative cancellation first; workers persist their final state as they unwind.
         timedOut.set(true)
         cancels.values.forEach { it.set(true) }
+        stopSelf(startId)
     }
 
     override fun onDestroy() {
+        // Do not let queued work start after the service is torn down. Active engine calls
+        // receive cancellation through their progress callback and clean their own work dirs.
+        timedOut.set(true)
+        cancels.values.forEach { it.set(true) }
         executor.shutdown()
         super.onDestroy()
     }
 
-    private fun limit(): Int =
-        (getSharedPreferences("app", Context.MODE_PRIVATE).getString("max_concurrent", null)?.toIntOrNull() ?: DEFAULT_LIMIT)
+    // Respect the device's memory class instead of blindly running four Python/yt-dlp jobs.
+    // User preference is an upper bound; low-RAM devices are always kept to one worker.
+    private fun limit(): Int {
+        val requested = (getSharedPreferences("app", Context.MODE_PRIVATE)
+            .getString("max_concurrent", null)?.toIntOrNull() ?: DEFAULT_LIMIT)
             .coerceIn(1, MAX_LIMIT)
+        val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val deviceLimit = when {
+            activityManager == null -> 1
+            activityManager.isLowRamDevice || activityManager.memoryClass <= 256 -> 1
+            activityManager.memoryClass <= 384 -> 2
+            else -> MAX_LIMIT
+        }
+        return minOf(requested, deviceLimit)
+    }
 
     private fun drain() {
         while (!timedOut.get()) {
-            val row = synchronized(lock) {
+            val task = synchronized(lock) {
                 // A lowered limit lets extra workers retire after their current download.
                 val next = if (workers > limit()) null else store.claimNext()
-                if (next == null) workers--
-                next
+                if (next == null) {
+                    workers--
+                    null
+                } else {
+                    // Register cancellation atomically with claiming the row. This closes the
+                    // small window where the UI could cancel a running row before its flag existed.
+                    val flag = AtomicBoolean(false)
+                    cancels[next.id] = flag
+                    next to flag
+                }
             } ?: return
-            Events.changed(row.id)
-            run(row)
+            Events.changed(task.first.id)
+            run(task.first, task.second)
         }
         synchronized(lock) { workers-- }
     }
 
-    private fun run(row: Row) {
-        val flag = AtomicBoolean(false)
-        cancels[row.id] = flag
+    private fun run(row: Row, flag: AtomicBoolean) {
         percents[row.id] = 0
-        val outDir = File(cacheDir, "dl/${row.id}")
+        val outDir = File(filesDir, "download-work/${row.id}")
         var lastPush = 0L
+        var preservePartial = false
+        var downloadCompleted = false
         try {
+            if (flag.get()) {
+                store.finish(row.id, "canceled")
+                return
+            }
             notifyProgress(row)
             val res = PyBridge.download(this, row.url, row.optionId, outDir.path, DownloadProgress { percent, speed ->
                 if (percent < 0) return@DownloadProgress flag.get()
@@ -123,10 +161,21 @@ class DownloadService : Service() {
                 }
                 flag.get()
             })
+            downloadCompleted = true
+            // Decide whether cancellation won before releasing the row for finalization.
+            // Once the flag is removed, a later cancel tap cannot race with saving the completed file.
+            val canceled = synchronized(lock) {
+                val requested = flag.get() || res.optString("code") == "canceled"
+                if (!requested) cancels.remove(row.id, flag)
+                requested
+            }
             when {
-                flag.get() || res.optString("code") == "canceled" ->
+                canceled ->
                     store.finish(row.id, if (timedOut.get()) "failed" else "canceled", error = if (timedOut.get()) "timeout" else null)
                 !res.optBoolean("ok") -> {
+                    val code = res.optString("code", "unknown")
+                    // Keep yt-dlp .part files only for transient network failures so Retry can resume.
+                    preservePartial = code == "network" || code == "timeout"
                     val diagnostic = res.optString("diagnostic").takeIf { it.isNotBlank() && it != "null" }
                     val detail = buildString {
                         append(res.optString("message", "download failed"))
@@ -135,37 +184,67 @@ class DownloadService : Service() {
                         if (runtime != null) append("\n").append(runtime)
                     }
                     Log.e(TAG, "download " + row.id + " failed: " + scrub(detail))
-                    store.finish(row.id, "failed", error = res.optString("code", "unknown"), detail = scrub(detail))
+                    store.finish(row.id, "failed", error = code, detail = scrub(detail))
                 }
                 else -> finalize(row, res, outDir)
             }
         } catch (e: Throwable) {
             Log.e(TAG, "download ${row.id} failed", e)
-            store.finish(
-                row.id, "failed", error = if (e is java.io.IOException) "save" else "unknown",
-                detail = scrub(describe(e))
-            )
+            val canceled = synchronized(lock) {
+                val requested = flag.get()
+                if (!requested) cancels.remove(row.id, flag)
+                requested
+            }
+            if (canceled) {
+                store.finish(row.id, if (timedOut.get()) "failed" else "canceled", error = if (timedOut.get()) "timeout" else null)
+            } else {
+                preservePartial = e is java.io.IOException && !downloadCompleted
+                val errorCode = when {
+                    e is InvalidOutputException -> "output"
+                    e is java.io.IOException -> if (downloadCompleted) "save" else "network"
+                    else -> "unknown"
+                }
+                store.finish(
+                    row.id, "failed", error = errorCode,
+                    detail = scrub(describe(e))
+                )
+            }
         } finally {
-            cancels.remove(row.id)
+            synchronized(lock) { cancels.remove(row.id, flag) }
             percents.remove(row.id)
-            outDir.deleteRecursively()
+            if (!preservePartial) outDir.deleteRecursively()
             Events.changed(row.id)
         }
     }
 
     private fun finalize(row: Row, res: JSONObject, outDir: File) {
-        val files = res.getJSONArray("files").let { a -> List(a.length()) { File(a.getString(it)) } }
+        val root = outDir.canonicalFile
+        val entries = res.optJSONArray("files")
+            ?: throw InvalidOutputException("engine returned no output file list")
+        if (entries.length() !in 1..2) {
+            throw InvalidOutputException("engine returned an invalid number of output files")
+        }
+        val files = List(entries.length()) { index ->
+            val file = File(entries.getString(index)).canonicalFile
+            val rootPath = root.path + File.separator
+            if (!file.path.startsWith(rootPath) || !file.isFile || file.length() <= 0L) {
+                throw InvalidOutputException("engine returned a missing, empty, or out-of-workspace file")
+            }
+            file
+        }
         val audioOnly = res.optBoolean("audio_only")
         val needsMux = files.size >= 2 || Muxer.isMpegTs(files[0])
         val source = if (needsMux) {
             val merged = File(outDir, if (audioOnly) "merged.m4a" else "merged.mp4")
-            val t0 = System.currentTimeMillis()
             try {
                 Muxer.mux(files, merged)
             } catch (e: Throwable) {
                 Log.e(TAG, "merge ${row.id} failed", e)
                 store.finish(row.id, "failed", error = "merge", detail = scrub(describe(e)))
                 return
+            }
+            if (!merged.isFile || merged.length() <= 0L) {
+                throw InvalidOutputException("muxer produced no usable output")
             }
             merged
         } else files[0]
@@ -222,6 +301,8 @@ class DownloadService : Service() {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
 
+    private class InvalidOutputException(message: String) : IllegalStateException(message)
+
     private fun describe(e: Throwable): String =
         (listOf(e.toString()) + e.stackTrace.take(4).map { "  at $it" }).joinToString("\n")
 
@@ -233,14 +314,32 @@ class DownloadService : Service() {
         "mp4", "m4v" -> "video/mp4"
         "webm" -> "video/webm"
         "mkv" -> "video/x-matroska"
+        "avi" -> "video/x-msvideo"
+        "3gp" -> "video/3gpp"
+        "ts" -> "video/mp2t"
         "mov" -> "video/quicktime"
         "m4a" -> "audio/mp4"
         "mp3" -> "audio/mpeg"
         "aac" -> "audio/aac"
         "flac" -> "audio/flac"
         "wav" -> "audio/wav"
-        "opus", "ogg" -> "audio/ogg"
-        else -> "video/mp4"
+        "opus", "ogg", "oga" -> "audio/ogg"
+        "pdf" -> "application/pdf"
+        "epub" -> "application/epub+zip"
+        "cbz" -> "application/vnd.comicbook+zip"
+        "zip" -> "application/zip"
+        "7z" -> "application/x-7z-compressed"
+        "rar" -> "application/vnd.rar"
+        "tar" -> "application/x-tar"
+        "gz" -> "application/gzip"
+        "bz2" -> "application/x-bzip2"
+        "xz" -> "application/x-xz"
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "webp" -> "image/webp"
+        "avif" -> "image/avif"
+        "gif" -> "image/gif"
+        else -> "application/octet-stream"
     }
 
     private fun safeName(title: String): String =

@@ -100,15 +100,20 @@ def test_download_idle_timeout_is_bounded():
         raise AssertionError("stalled downloads must fail instead of waiting indefinitely")
 
 
-def test_all_ytdlp_requests_use_browser_impersonation():
+def test_all_ytdlp_requests_use_browser_impersonation_when_available(monkeypatch):
     _install()
+    monkeypatch.setattr(engine, "_curl_cffi_available", lambda: True)
     engine.info("https://example.com/impersonation")
     assert FakeYDL.last_opts["impersonate"] == "chrome"
 
 
 
-def test_failed_operations_return_redacted_diagnostics():
+def test_failed_operations_return_redacted_diagnostics(monkeypatch):
     import json
+
+    # This test isolates diagnostics from the fake yt-dlp module installed by
+    # other tests; the fake transport must not be treated as real impersonation support.
+    monkeypatch.setattr(engine, "_curl_cffi_available", lambda: False)
 
     @engine._logged(always=True)
     def fail(lg):
@@ -121,3 +126,26 @@ def test_failed_operations_return_redacted_diagnostics():
     assert "curl_cffi/chrome=" in result["runtime"]
     assert "secret-value" not in result["diagnostic"]
     assert "https://example.com" not in result["diagnostic"]
+
+
+def test_embedded_player_referer_is_forwarded_to_media_download(monkeypatch, tmp_path):
+    import json
+
+    _install()
+    url = "https://catalog.test/watch/1"
+    engine._cache_put(url, None, {
+        "id": "episode",
+        "title": "episode",
+        "formats": [{"format_id": "v", "ext": "mp4", "vcodec": "avc1", "acodec": "aac", "height": 720}],
+        "_tahmeel_referer": url,
+    })
+    captured = {}
+
+    def fake_download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
+        captured.update(extra or {})
+        return {"ok": True, "files": []}
+
+    monkeypatch.setattr(engine, "_download_info", fake_download_info)
+    result = json.loads(engine.download(url, "q720", str(tmp_path), lambda p, s: False))
+    assert result["ok"] is True
+    assert captured["http_headers"]["Referer"] == url

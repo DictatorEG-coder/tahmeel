@@ -37,4 +37,4 @@
 
 ## التغييرات والتواصل
 
-تُنشر تعديلات السياسة في هذا الملف بتاريخ جديد. للأسئلة والطلبات افتح بلاغًا على https://github.com/YOUR_GITHUB_USER/tahmeel/issues أو استخدم الإبلاغ الخاص عن الثغرات الموضح في [SECURITY.md](../SECURITY.md).
+تُنشر تعديلات السياسة في هذا الملف بتاريخ جديد. للأسئلة والطلبات افتح بلاغًا على https://github.com/DictatorEG-coder/tahmeel/issues أو استخدم الإبلاغ الخاص عن الثغرات الموضح في [SECURITY.md](../SECURITY.md).

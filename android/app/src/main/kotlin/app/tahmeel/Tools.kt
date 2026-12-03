@@ -135,6 +135,26 @@ object Tools {
         var tmp: File? = null
         try {
             val op = args["op"] as String
+            if (op == "remoteTrim") {
+                val raw = args["uri"] as? String ?: return fail("url", "missing source URL")
+                val uri = Uri.parse(raw)
+                if (uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) {
+                    return fail("url", "only direct HTTP(S) video links can be clipped")
+                }
+                val start = (args["startMs"] as? Number)?.toLong() ?: return fail("range", "missing start time")
+                val end = (args["endMs"] as? Number)?.toLong() ?: return fail("range", "missing end time")
+                if (start < 0L || end <= start) return fail("range", "invalid clip range")
+                val out = File(dir, "remote_clip_${System.nanoTime()}.mp4")
+                tmp = out
+                transform(ctx, uri, out, cancel, progress, clip = start to end, audioBps = AUDIO_BPS)
+                if (!out.isFile || out.length() <= 0L) return fail("output", "clip export produced no file")
+                val stem = safeName(args["name"] as? String ?: "video", "video")
+                val name = "${stem}_clip.mp4"
+                val saved = MediaSaver.save(ctx, out, name, "video/mp4")
+                progress(100)
+                return JSONObject().put("ok", true).put("name", name).put("uri", saved.toString())
+                    .put("size", out.length()).put("startMs", start).put("endMs", end)
+            }
             val uri = Uri.parse(args["uri"] as String)
             val info = info(ctx, uri)
             val stem = info.name.substringBeforeLast('.', info.name)

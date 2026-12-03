@@ -34,7 +34,7 @@
 
 ## التثبيت
 
-نزّل الملف `tahmeel.apk` من [آخر إصدار](https://github.com/YOUR_GITHUB_USER/tahmeel/releases/latest) وافتحه على الهاتف. يتطلب أندرويد 10 أو أحدث على هاتف ARM بنظام 64 بت. وتظهر الإصدارات اللاحقة داخل التطبيق.
+نزّل الملف `tahmeel.apk` من [آخر إصدار](https://github.com/DictatorEG-coder/tahmeel/releases/latest) وافتحه على الهاتف. يتطلب أندرويد 10 أو أحدث على هاتف ARM بنظام 64 بت. وتظهر الإصدارات اللاحقة داخل التطبيق.
 
 ## البناء
 

@@ -46,9 +46,12 @@ is no server, account or tracking.
 
 ## Downloading
 
-- Up to 2 downloads run at once (1 to 4, chosen in Settings) in a foreground service with a progress
-  notification and a cancel action; it keeps going when the app is closed. With several running, the
-  notification shows their count and average progress
+- Up to 2 downloads run at once by default (1 to 4, chosen in Settings) in a foreground service
+  with a progress notification and a cancel action; it keeps going when the app is closed. The user's
+  setting is capped by the device's memory profile: low-RAM / heap class <=256 MB uses one worker,
+  heap class <=384 MB uses at most two, and larger devices may use the requested limit up to four.
+  If device information is unavailable, one worker is used. With several running, the notification
+  shows their count and average progress
 - Separate video and audio streams are downloaded side by side and
   combined into MP4 with Android's `MediaMuxer`, without re-encoding.
   HLS downloads, which arrive as MPEG-TS, are remuxed into MP4 the same way
@@ -106,8 +109,12 @@ the database tables behind them on first start.
 | Permanent | Finished downloads and the saved files | Until the user deletes them |
 
 Download state lives in SQLite owned by the native layer, because the service
-runs while the user interface is closed. A download that was running when the
-process died is marked as failed and can be retried.
+runs while the user interface is closed. In-progress files live in the app's
+private files area. A download that was running when the process died is marked
+as failed and can be retried; transient network/timeout failures preserve yt-dlp
+partial files for a continuation attempt. Cancellation, success, non-transient
+failure, and deletion from history remove temporary work files. Some sites do
+not support byte-range resume or issue expiring media URLs, so retry may restart.
 
 ## Updates
 

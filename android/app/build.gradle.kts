@@ -53,6 +53,11 @@ android {
     }
 
     buildTypes {
+        // Keep CI/device-test builds side-by-side with the installed production app.
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             signingConfig = signingConfigs.getByName("release")
             // R8 renamed ProgressCallback.onProgress, so Python could no longer find it and every download died.
@@ -63,6 +68,9 @@ android {
 }
 
 dependencies {
+    // MIT-licensed native BitTorrent engine; arm64 matches this app's current ABI target.
+    implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")
+    implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39")
     // Trim, compress and convert on the phone's own codecs; no ffmpeg binary is shipped.
     implementation("androidx.media3:media3-transformer:1.5.1")
     implementation("androidx.media3:media3-effect:1.5.1")
@@ -75,13 +83,14 @@ chaquopy {
         version = "3.13"
         buildPython(System.getenv("TAHMEEL_BUILD_PYTHON") ?: "python3.13")
         pip {
-            // Pinned and without dependency resolution: curl_cffi declares cffi>=2.0, but only cffi 1.17.1 has an
-            // Android wheel, and the pair works together (verified with an impersonated request on a desktop build).
+            // Pin Android ARM64 wheels explicitly. curl-cffi 0.17 requires CFFI >=2.1.1;
+            // use Flet's CPython 3.13 Android wheel rather than the older Chaquopy CFFI 1.17.1 wheel.
             options("--no-deps")
-            install("yt-dlp==2026.10.21")
+            options("--find-links", "https://pypi.flet.dev/cffi/")
+            install("yt-dlp==2026.11.23")
             install("yt-dlp-ejs==0.8.0")
-            install("curl-cffi==0.16.4b1")
-            install("cffi==1.17.1")
+            install("curl-cffi==0.17.0")
+            install("cffi==2.1.1")
             install("pycparser")
             install("certifi")
             install("pycryptodomex==3.21.0")

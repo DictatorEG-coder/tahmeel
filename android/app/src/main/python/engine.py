@@ -6,7 +6,9 @@ to parse one shape: {"ok": true, ...} or {"ok": false, "code": ..., "message": .
 import hashlib
 import html
 import importlib
+import ipaddress
 import json
+import shutil
 import os
 import re
 import sys
@@ -15,10 +17,13 @@ import threading
 import time
 import traceback
 import urllib.request
+import zipfile
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlparse
 from concurrent.futures import ThreadPoolExecutor
 
 # Bumped whenever engine.py changes; signed engine updates only apply when newer than this.
-ENGINE_VERSION = "1.4.3"
+ENGINE_VERSION = "1.4.7"
 
 _RELEASES = "https://github.com/yt-dlp/yt-dlp/releases"
 _API_LATEST = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
@@ -35,6 +40,9 @@ _cache_lock = threading.Lock()
 _data_dir = None
 _qjs_path = None
 _store = False
+_curl_cffi_state = None
+_curl_cffi_error = None
+_curl_cffi_lock = threading.Lock()
 # Never offered: Spotify audio is protected, and yt-dlp search pseudo-links are not something a person pastes.
 _BLOCKED = ("spotify.com", "spotify.link", "ytsearch")
 # The Google Play build also refuses YouTube.
@@ -88,6 +96,8 @@ def _version():
 
 def _classify(message):
     low = message.lower()
+    if "impersonate target" in low or "curl_cffi" in low or "curl-cffi" in low:
+        return "runtime"
     if "unsupported url" in low or "no suitable extractor" in low:
         return "unsupported"
     if any(k in low for k in ("registered users", "log in", "login", "sign in", "private", "not available", "unavailable", "removed", "age-restricted", "confirm your age")):
@@ -169,6 +179,36 @@ class _Collect:
         return "\n".join(safe)[-1400:]
 
 
+def _curl_cffi_available():
+    """Probe the exact yt-dlp impersonation path once; curl_cffi alone is not sufficient."""
+    global _curl_cffi_state, _curl_cffi_error
+    if _curl_cffi_state is not None:
+        return _curl_cffi_state
+    with _curl_cffi_lock:
+        if _curl_cffi_state is not None:
+            return _curl_cffi_state
+        try:
+            # A raw curl_cffi.Session(impersonate="chrome") can succeed while yt-dlp
+            # has failed to register its curl_cffi request handler or target map.
+            # Constructing YoutubeDL with the exact option exercises yt-dlp's own
+            # _impersonate_target_available validation without making a network call.
+            ytdlp = _ytdlp()
+            probe = ytdlp.YoutubeDL({
+                "quiet": True,
+                "no_warnings": True,
+                "impersonate": "chrome",
+            })
+            close = getattr(probe, "close", None)
+            if callable(close):
+                close()
+            _curl_cffi_state = True
+            _curl_cffi_error = None
+        except Exception as e:  # noqa: BLE001 - optional native transport must never block other sites.
+            _curl_cffi_state = False
+            _curl_cffi_error = f"{type(e).__name__}: {str(e)[:140]}"
+    return _curl_cffi_state
+
+
 def _runtime_summary():
     """Checks the actual bundled transport without making a network request."""
     parts = []
@@ -176,14 +216,14 @@ def _runtime_summary():
         parts.append(f"yt-dlp={_version()}")
     except Exception as e:
         parts.append(f"yt-dlp=unavailable ({type(e).__name__}: {str(e)[:100]})")
-    try:
-        import curl_cffi
-        from curl_cffi import requests
-        session = requests.Session(impersonate="chrome")
-        session.close()
-        parts.append(f"curl_cffi={getattr(curl_cffi, '__version__', 'installed')}; chrome=available")
-    except Exception as e:
-        parts.append(f"curl_cffi/chrome=unavailable ({type(e).__name__}: {str(e)[:140]})")
+    if _curl_cffi_available():
+        try:
+            import curl_cffi
+            parts.append(f"curl_cffi={getattr(curl_cffi, '__version__', 'installed')}; chrome=available")
+        except Exception:
+            parts.append("curl_cffi=available; chrome=available")
+    else:
+        parts.append(f"curl_cffi/chrome=unavailable ({_curl_cffi_error or 'probe failed'})")
     parts.append(f"quickjs={'available' if _qjs_path else 'unavailable'}")
     return "; ".join(parts)
 
@@ -230,6 +270,459 @@ def _deadline_check(lg, started):
     """Raises a clear timeout once an extraction has used its whole budget."""
     if time.monotonic() - started > _EXTRACT_BUDGET:
         raise EngineError("network", "timeout: the site took too long to answer")
+
+
+
+class _EmbedParser(HTMLParser):
+    """Collect common HTML player URLs without executing remote page scripts."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.urls = []
+        self.scripts = []
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "script" and values.get("src"):
+            self.scripts.append(values["src"])
+        if tag in ("iframe", "video", "source", "embed"):
+            for key in ("src", "data-src", "data-url", "data-video", "data-embed"):
+                if values.get(key):
+                    self.urls.append(values[key])
+        if tag == "meta":
+            prop = (values.get("property") or values.get("name") or "").lower()
+            if prop in ("og:video", "og:video:url", "og:video:secure_url", "twitter:player:stream"):
+                if values.get("content"):
+                    self.urls.append(values["content"])
+        for key in ("data-src", "data-video", "data-embed", "data-url", "data-file", "data-hls", "data-dash"):
+            value = values.get(key)
+            if value and any(token in value.lower() for token in (".m3u8", ".mpd", "http")):
+                self.urls.append(value)
+
+
+def _candidate_url(base_url, value, allow_assets=False):
+    """Resolve a candidate and reject non-web, local, or private-network destinations."""
+    value = html.unescape(str(value)).replace("\\/", "/").strip().strip(chr(34) + chr(39))
+    if not value or value.startswith(("data:", "javascript:", "blob:")):
+        return None
+    absolute = urljoin(base_url, value)
+    parsed = urlparse(absolute)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return None
+    host = parsed.hostname.rstrip(".").lower()
+    if host in ("localhost",) or host.endswith((".localhost", ".local", ".internal")):
+        return None
+    try:
+        address = ipaddress.ip_address(host)
+        if not address.is_global:
+            return None
+    except ValueError:
+        pass
+    if not allow_assets and parsed.path.lower().endswith((".js", ".css")):
+        return None
+    return absolute
+
+
+def _candidate_is_media(url):
+    path = urlparse(url).path.lower()
+    return path.endswith((
+        ".m3u8", ".mpd", ".mp4", ".m4v", ".mov", ".webm",
+        ".mkv", ".mp3", ".m4a", ".aac", ".ogg", ".opus",
+    ))
+
+
+def _embedded_candidate_records(page_url, ydl=None):
+    """Discover a bounded graph of nested player pages and media URLs.
+
+    At most five HTML pages, four same-origin scripts per page, 2 MiB per page,
+    1 MiB per script, and twelve candidate URLs are inspected. Scripts are never
+    executed. Each result carries the immediate parent URL for Referer propagation.
+    """
+    queue = [(page_url, None, 0)]
+    visited = set()
+    records = []
+    seen_candidates = set()
+    opener = getattr(ydl, "urlopen", None)
+
+    while queue and len(visited) < 5 and len(records) < 12:
+        current_url, parent_url, depth = queue.pop(0)
+        if current_url in visited:
+            continue
+        visited.add(current_url)
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml",
+        }
+        if parent_url:
+            headers["Referer"] = parent_url
+        request = urllib.request.Request(current_url, headers=headers)
+        try:
+            response = opener(request) if opener else urllib.request.urlopen(request, timeout=_TIMEOUT)
+            with response:
+                content_type = response.headers.get("Content-Type", "").lower()
+                if content_type and "html" not in content_type:
+                    continue
+                raw = response.read(2 * 1024 * 1024)
+        except Exception:
+            continue
+
+        page = raw.decode("utf-8", errors="replace")
+        parser = _EmbedParser()
+        try:
+            parser.feed(page)
+        except Exception:
+            pass
+
+        decoded = html.unescape(page)
+        decoded = re.sub(r"\\u002[fF]", "/", decoded)
+        decoded = re.sub(r"\\u003[aA]", ":", decoded)
+        decoded = re.sub(r"\\u0026", "&", decoded, flags=re.I)
+        decoded = decoded.replace("\\/", "/")
+
+        script_texts = []
+        page_host = (urlparse(current_url).hostname or "").lower()
+        for script_src in parser.scripts[:4]:
+            script_url = _candidate_url(current_url, script_src, allow_assets=True)
+            if not script_url:
+                continue
+            parsed_script = urlparse(script_url)
+            if (parsed_script.hostname or "").lower() != page_host:
+                continue
+            script_request = urllib.request.Request(script_url, headers={"Referer": current_url})
+            try:
+                response = opener(script_request) if opener else urllib.request.urlopen(script_request, timeout=_TIMEOUT)
+                with response:
+                    script_texts.append(response.read(1024 * 1024).decode("utf-8", errors="replace"))
+            except Exception:
+                continue
+
+        searchable = (decoded + "\n" + "\n".join(script_texts)).replace("\\/", "/")
+        values = list(parser.urls)
+        manifest_pattern = r"""(?:https?:)?//[^\s"'<>\\]+?\.(?:m3u8|mpd)(?:\?[^\s"'<>\\]*)?"""
+        values.extend(re.findall(manifest_pattern, searchable, re.I))
+        keyed_pattern = r"""(?i)\b(?:file|src|source|url|hls|dash|playlist|manifest)\b\s*["']?\s*[:=]\s*["']([^"']{8,2048})["']"""
+        values.extend(re.findall(keyed_pattern, searchable))
+
+        for value in values:
+            candidate = _candidate_url(current_url, value)
+            if not candidate or candidate == current_url or candidate in seen_candidates:
+                continue
+            seen_candidates.add(candidate)
+            records.append({"url": candidate, "referer": current_url})
+            if len(records) >= 12:
+                break
+            if depth < 2 and not _candidate_is_media(candidate):
+                queue.append((candidate, current_url, depth + 1))
+    return records[:12]
+
+
+def _embedded_candidates(page_url, ydl=None):
+    """Compatibility helper returning only candidate URLs."""
+    return [item["url"] for item in _embedded_candidate_records(page_url, ydl)]
+
+
+class _GalleryParser(HTMLParser):
+    """Collect likely chapter-page images from a public reader page."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.images = []
+        self.title = ""
+        self._in_title = False
+        self.reader_marker = False
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        marker = " ".join(str(values.get(k) or "") for k in ("class", "id")).lower()
+        if any(token in marker for token in ("reader", "chapter", "page-container", "reading")):
+            self.reader_marker = True
+        if tag == "title":
+            self._in_title = True
+        if tag == "meta":
+            prop = (values.get("property") or values.get("name") or "").lower()
+            if prop in ("og:title", "twitter:title") and values.get("content") and not self.title:
+                self.title = values["content"].strip()
+        if tag != "img":
+            return
+        if any(token in marker for token in ("logo", "avatar", "thumb", "thumbnail", "banner", "icon", "advert")):
+            return
+        width = int(values.get("width") or 0) if str(values.get("width") or "").isdigit() else 0
+        height = int(values.get("height") or 0) if str(values.get("height") or "").isdigit() else 0
+        if (width and width < 250) or (height and height < 250):
+            return
+        value = next((values.get(k) for k in ("data-original", "data-src", "data-lazy-src", "data-url", "src")
+                      if values.get(k)), None)
+        if not value and values.get("srcset"):
+            choices = [part.strip().split()[0] for part in values["srcset"].split(",") if part.strip()]
+            value = choices[-1] if choices else None
+        if value:
+            self.images.append(value)
+
+    def handle_endtag(self, tag):
+        if tag == "title":
+            self._in_title = False
+
+    def handle_data(self, data):
+        if self._in_title and not self.title:
+            self.title = data.strip()
+
+
+class _GalleryLinkParser(HTMLParser):
+    """Collect chapter links from a public manga/comic series page."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.links = []
+        self.title = ""
+        self._in_title = False
+        self._anchor = None
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "title":
+            self._in_title = True
+        if tag == "meta":
+            prop = (values.get("property") or values.get("name") or "").lower()
+            if prop in ("og:title", "twitter:title") and values.get("content") and not self.title:
+                self.title = values["content"].strip()
+        if tag == "a" and values.get("href"):
+            self._anchor = {
+                "href": values["href"],
+                "title": values.get("title") or "",
+                "marker": " ".join(str(values.get(k) or "") for k in ("class", "id")).lower(),
+                "text": [],
+            }
+
+    def handle_data(self, data):
+        if self._in_title and not self.title:
+            self.title = data.strip()
+        if self._anchor is not None:
+            self._anchor["text"].append(data.strip())
+
+    def handle_endtag(self, tag):
+        if tag == "title":
+            self._in_title = False
+        if tag == "a" and self._anchor is not None:
+            self.links.append(self._anchor)
+            self._anchor = None
+
+
+def _gallery_collection_info(page_url):
+    """Return a selectable chapter list from a public manga/comic series page."""
+    parsed = urlparse(page_url)
+    path = parsed.path.lower()
+    if any(token in path for token in ("chapter", "chap-", "reader", "read/")):
+        return None
+    if not any(token in path for token in ("/manga/", "/comic/", "/comics/")):
+        return None
+    request = urllib.request.Request(page_url, headers={
+        "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=_TIMEOUT) as response:
+            content_type = response.headers.get("Content-Type", "").lower()
+            if content_type and "html" not in content_type:
+                return None
+            raw = response.read(2 * 1024 * 1024)
+    except Exception:
+        return None
+    parser = _GalleryLinkParser()
+    try:
+        parser.feed(raw.decode("utf-8", errors="replace"))
+    except Exception:
+        return None
+    items = []
+    seen = set()
+    for link in parser.links:
+        candidate = _candidate_url(page_url, link["href"])
+        if not candidate or candidate == page_url or candidate in seen:
+            continue
+        candidate_path = urlparse(candidate).path.lower()
+        label = link["title"] or " ".join(part for part in link["text"] if part).strip()
+        marker = link["marker"]
+        if not (any(token in candidate_path for token in ("chapter", "chap-", "read/"))
+                or any(token in marker for token in ("chapter", "chapters", "episode"))):
+            continue
+        seen.add(candidate)
+        items.append({
+            "url": candidate,
+            "title": label or os.path.basename(candidate_path.rstrip("/")) or f"Chapter {len(items) + 1}",
+            "duration": None,
+            "thumbnail": None,
+            "groupTitle": "Chapters",
+        })
+        if len(items) >= _MAX_ITEMS:
+            break
+    if len(items) < 2:
+        return None
+    title = parser.title or os.path.basename(path.rstrip("/")) or "Manga"
+    return {
+        "ok": True, "type": "playlist", "title": title[:160], "site": "Manga/Comic",
+        "thumbnail": None, "items": items,
+        "options": [{"id": "cbz", "kind": "document", "quality": 0, "label": "CBZ", "size": None}],
+    }
+
+
+_GALLERY_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif"}
+_GALLERY_MIME_EXT = {
+    "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
+    "image/avif": ".avif", "image/gif": ".gif",
+}
+_GALLERY_MAX_PAGES = 300
+_GALLERY_MAX_PAGE_BYTES = 40 * 1024 * 1024
+_GALLERY_MAX_TOTAL_BYTES = 600 * 1024 * 1024
+
+
+def _gallery_info(page_url):
+    """Recognize a public manga/comic chapter page with an ordered list of image pages."""
+    parsed_url = urlparse(page_url)
+    path = parsed_url.path.lower()
+    query = parsed_url.query.lower()
+    path_marker = any(token in path for token in ("chapter", "chap-", "reader", "read/"))
+    collection_path = any(token in path for token in ("/manga/", "/comic/", "/comics/"))
+    query_marker = "chapter=" in query or "chap=" in query
+    if not (path_marker or collection_path or query_marker):
+        return None
+    request = urllib.request.Request(page_url, headers={
+        "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=_TIMEOUT) as response:
+            content_type = response.headers.get("Content-Type", "").lower()
+            if content_type and "html" not in content_type:
+                return None
+            raw = response.read(2 * 1024 * 1024)
+    except Exception:
+        return None
+    parser = _GalleryParser()
+    try:
+        parser.feed(raw.decode("utf-8", errors="replace"))
+    except Exception:
+        return None
+    images = []
+    for value in parser.images:
+        candidate = _candidate_url(page_url, value)
+        if not candidate:
+            continue
+        ext = os.path.splitext(urlparse(candidate).path.lower())[1]
+        if ext not in _GALLERY_EXTENSIONS or candidate in images:
+            continue
+        images.append(candidate)
+        if len(images) >= _GALLERY_MAX_PAGES:
+            break
+    if len(images) < 2:
+        return None
+    if not path_marker and not query_marker and not parser.reader_marker:
+        return None
+    title = parser.title or os.path.basename(path.rstrip("/")) or "manga_chapter"
+    return {"title": title[:160], "thumbnail": images[0], "images": images}
+
+
+def _gallery_filename(title):
+    name = re.sub(r"[^\w.-]+", "_", str(title), flags=re.UNICODE).strip("._")
+    return (name[:80] or "manga_chapter") + ".cbz"
+
+
+def _download_gallery(page_url, out_dir, progress_cb, lg):
+    """Download every discovered image page and package a complete CBZ; never keep a partial archive."""
+    gallery = _gallery_info(page_url)
+    if not gallery:
+        raise EngineError("extractor", "no public chapter image pages were found")
+    os.makedirs(out_dir, exist_ok=True)
+    root = os.path.realpath(out_dir)
+    temp_dir = tempfile.mkdtemp(prefix="gallery-", dir=root)
+    archive_path = os.path.join(root, _gallery_filename(gallery["title"]))
+    report = getattr(progress_cb, "onProgress", progress_cb)
+    total_bytes = 0
+    started = time.monotonic()
+    try:
+        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_STORED) as archive:
+            for index, image_url in enumerate(gallery["images"], 1):
+                request = urllib.request.Request(image_url, headers={
+                    "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36",
+                    "Referer": page_url,
+                    "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+                })
+                response = urllib.request.urlopen(request, timeout=_TIMEOUT)
+                page_bytes = 0
+                ext = os.path.splitext(urlparse(image_url).path.lower())[1]
+                try:
+                    with response:
+                        mime = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
+                        if mime and not mime.startswith("image/") and mime != "application/octet-stream":
+                            raise EngineError("extractor", "chapter page did not return an image")
+                        ext = _GALLERY_MIME_EXT.get(mime, ext if ext in _GALLERY_EXTENSIONS else ".jpg")
+                        temp_path = os.path.join(temp_dir, f"{index:04d}{ext}")
+                        with open(temp_path, "wb") as output:
+                            while True:
+                                if report(min(99.0, (index - 1) * 100.0 / len(gallery["images"])), 0.0):
+                                    raise _Cancelled()
+                                chunk = response.read(64 * 1024)
+                                if not chunk:
+                                    break
+                                page_bytes += len(chunk)
+                                total_bytes += len(chunk)
+                                if page_bytes > _GALLERY_MAX_PAGE_BYTES or total_bytes > _GALLERY_MAX_TOTAL_BYTES:
+                                    raise EngineError("output", "chapter images exceeded the safe download size limit")
+                                output.write(chunk)
+                                elapsed = max(0.001, time.monotonic() - started)
+                                speed = total_bytes / elapsed
+                                percent = min(99.0, ((index - 1) + min(0.99, page_bytes / _GALLERY_MAX_PAGE_BYTES)) * 100.0 / len(gallery["images"]))
+                                if report(percent, speed):
+                                    raise _Cancelled()
+                        if page_bytes <= 0:
+                            raise EngineError("extractor", "chapter page was empty")
+                        archive.write(temp_path, arcname=f"{index:04d}{ext}")
+                finally:
+                    response.close()
+                lg.add("phase", f"gallery page {index}/{len(gallery['images'])} bytes={page_bytes}")
+                if report(index * 100.0 / len(gallery["images"]), total_bytes / max(0.001, time.monotonic() - started)):
+                    raise _Cancelled()
+        if not os.path.isfile(archive_path) or os.path.getsize(archive_path) <= 0:
+            raise EngineError("output", "chapter archive is empty")
+        return {"ok": True, "files": [archive_path], "title": gallery["title"], "audio_only": False}
+    except BaseException:
+        if os.path.exists(archive_path):
+            os.remove(archive_path)
+        raise
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+def _extract_with_embeds(ydl, page_url, lg):
+    """Try the page, then a bounded nested-player graph with per-hop Referer headers."""
+    original_error = None
+    try:
+        data = ydl.extract_info(page_url, download=False)
+        if data and (data.get("formats") or data.get("entries") or data.get("subtitles") or data.get("automatic_captions")):
+            return data
+    except Exception as error:
+        original_error = error
+
+    for index, record in enumerate(_embedded_candidate_records(page_url, ydl), 1):
+        candidate = record["url"]
+        referer = record["referer"] or page_url
+        lg.add("attempt", f"embedded player candidate {index}")
+        params = getattr(ydl, "params", None)
+        previous = None
+        if isinstance(params, dict):
+            previous = dict(params.get("http_headers") or {})
+            params["http_headers"] = {**previous, "Referer": referer}
+        try:
+            data = _single(ydl.extract_info(candidate, download=False))
+            if data and (data.get("formats") or data.get("entries")):
+                data["_tahmeel_referer"] = referer
+                return data
+        except Exception as error:
+            original_error = error
+        finally:
+            if isinstance(params, dict):
+                if previous:
+                    params["http_headers"] = previous
+                else:
+                    params.pop("http_headers", None)
+    if original_error:
+        raise original_error
+    raise EngineError("extractor", "page has no supported downloadable player")
+
 
 
 def _single(info):
@@ -345,10 +838,6 @@ def _opts(extra=None, lg=None):
         "no_warnings": True,
         "noplaylist": True,
         "socket_timeout": _TIMEOUT,
-        # curl_cffi is bundled for TLS/browser fingerprinting, but yt-dlp does not
-        # select it unless impersonation is explicitly requested. Without this,
-        # many sites reject the app's default urllib TLS fingerprint.
-        "impersonate": "chrome",
         "retries": 1,
         "fragment_retries": 2,
         "extractor_retries": 1,
@@ -358,6 +847,10 @@ def _opts(extra=None, lg=None):
         "nopart": False,
         "noprogress": True,
     }
+    # Never force impersonation when curl_cffi's Android native library cannot load.
+    # yt-dlp then falls back to its normal transport instead of failing before extraction.
+    if _curl_cffi_available():
+        opts["impersonate"] = "chrome"
     if _qjs_path:
         # YouTube's signature and n-parameter challenges are solved by yt-dlp-ejs running inside QuickJS.
         opts["js_runtimes"] = {"quickjs": {"path": _qjs_path}}
@@ -395,15 +888,38 @@ def _thumb(entry):
     return thumbs[-1].get("url") if thumbs else None
 
 
+def _flatten_playlist_entries(entries, group_title=None, depth=0):
+    """Flatten already-expanded nested season/collection entries without network recursion."""
+    for entry in entries or []:
+        if not entry or not isinstance(entry, dict):
+            continue
+        nested = entry.get("entries")
+        if nested and depth < 3:
+            label = (entry.get("season") or entry.get("season_title") or entry.get("title")
+                     or group_title)
+            yield from _flatten_playlist_entries(nested, label, depth + 1)
+        else:
+            season = entry.get("season") or entry.get("season_title")
+            if not season and entry.get("season_number") is not None:
+                season = f"Season {entry.get('season_number')}"
+            yield entry, group_title or (str(season) if season is not None else None)
+
+
 def _playlist_payload(url, data, lg):
-    entries = [e for e in (data.get("entries") or []) if e][:_MAX_ITEMS]
+    flattened = list(_flatten_playlist_entries(data.get("entries") or []))
+    entries = flattened[:_MAX_ITEMS]
     items = []
-    for i, e in enumerate(entries, 1):
+    for i, (e, group_title) in enumerate(entries, 1):
         item_url = e.get("webpage_url") or (e.get("url") if str(e.get("url", "")).startswith("http") else None)
-        if not item_url or e.get("formats"):
+        if not item_url:
             item_url = f"{url}{_ITEM_MARK}{i}"
-        items.append({"url": item_url, "title": e.get("title") or f"{i}", "duration": e.get("duration"),
-                      "thumbnail": _thumb(e)})
+        items.append({
+            "url": item_url,
+            "title": e.get("title") or f"{i}",
+            "duration": e.get("duration"),
+            "thumbnail": _thumb(e),
+            "groupTitle": group_title,
+        })
     lg.add("playlist", f"{len(items)} items")
     return {
         "ok": True, "type": "playlist", "title": data.get("title") or data.get("id") or "",
@@ -418,6 +934,19 @@ def _playlist_payload(url, data, lg):
 def info(url, lg):
     _check_allowed(url)
     base, item = _split_item(url)
+    if not item:
+        collection = _gallery_collection_info(base)
+        if collection:
+            lg.add("gallery", f"{len(collection['items'])} chapters")
+            return collection
+        gallery = _gallery_info(base)
+        if gallery:
+            lg.add("gallery", f"{len(gallery['images'])} pages")
+            return {
+                "ok": True, "type": "single", "title": gallery["title"],
+                "thumbnail": gallery["thumbnail"], "duration": None, "site": f"Gallery · {len(gallery['images'])} pages",
+                "options": [{"id": "cbz", "kind": "document", "quality": 0, "label": "CBZ", "size": None}],
+            }
     yt_dlp = _ytdlp()
     extra = {"skip_download": True, "extract_flat": "in_playlist"}
     if item:
@@ -429,14 +958,15 @@ def info(url, lg):
         lg.deadline = time.monotonic() + _EXTRACT_BUDGET
         try:
             with yt_dlp.YoutubeDL(_opts(extra, lg)) as ydl:
-                data = ydl.extract_info(base, download=False)
+                data = _extract_with_embeds(ydl, base, lg)
         finally:
             lg.deadline = None
         if not item and data.get("_type") != "playlist" and data.get("formats"):
             _cache_put(base, None, data)
     if data.get("_type") == "playlist" and not item:
         entries = [e for e in (data.get("entries") or []) if e]
-        if len(entries) > 1:
+        flattened = list(_flatten_playlist_entries(entries))
+        if len(flattened) > 1 or any(e.get("entries") for e in entries):
             return _playlist_payload(base, data, lg)
     data = _single(data)
     formats = data.get("formats") or []
@@ -468,8 +998,10 @@ def _is_youtube(url):
 @_logged(always=True)
 def download(url, option_id, out_dir, progress_cb, lg):
     """progress_cb(percent: float, speed: float|None) -> bool. Returning True cancels."""
-    yt_dlp = _ytdlp()
     _check_allowed(url)
+    if option_id == "cbz":
+        return _download_gallery(url, out_dir, progress_cb, lg)
+    yt_dlp = _ytdlp()
     report = getattr(progress_cb, "onProgress", progress_cb)
     lg.check = lambda: report(-1.0, 0.0)
     base, item = _split_item(url)
@@ -488,11 +1020,14 @@ def download(url, option_id, out_dir, progress_cb, lg):
                 lg.deadline = started + _EXTRACT_BUDGET
                 try:
                     with yt_dlp.YoutubeDL(_opts({"skip_download": True, **extra}, lg)) as probe:
-                        data = _single(probe.extract_info(base, download=False))
+                        data = _single(_extract_with_embeds(probe, base, lg))
                 finally:
                     lg.deadline = None
                 if not item:
                     _cache_put(base, client, data)
+            referer = data.get("_tahmeel_referer")
+            if referer:
+                extra["http_headers"] = {**(extra.get("http_headers") or {}), "Referer": referer}
             return _download_info(data, option_id, out_dir, progress_cb, lg, extra)
         except (_Cancelled, EngineError):
             raise
@@ -626,7 +1161,7 @@ def _extracted(base, lg):
     data = _cache_get(base, None)
     if data is None:
         with _ytdlp().YoutubeDL(_opts({"skip_download": True}, lg)) as ydl:
-            data = _single(ydl.extract_info(base, download=False))
+            data = _extract_with_embeds(ydl, base, lg)
         _cache_put(base, None, data)
     return data
 

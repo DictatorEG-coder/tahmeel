@@ -19,18 +19,24 @@ class QualityOption {
 }
 
 class PlaylistItem {
-  const PlaylistItem({required this.url, required this.title, this.duration, this.thumbnail});
+  const PlaylistItem({required this.url, required this.title, this.duration, this.thumbnail, this.groupTitle, this.optionId, this.size});
 
   final String url;
   final String title;
   final double? duration;
   final String? thumbnail;
+  final String? groupTitle;
+  final String? optionId;
+  final int? size;
 
   factory PlaylistItem.fromJson(Map<String, dynamic> j) => PlaylistItem(
     url: j['url'] as String,
     title: j['title'] as String? ?? '',
     duration: (j['duration'] as num?)?.toDouble(),
     thumbnail: j['thumbnail'] as String?,
+    groupTitle: j['groupTitle'] as String?,
+    optionId: j['optionId'] as String?,
+    size: (j['size'] as num?)?.toInt(),
   );
 }
 
@@ -54,6 +60,7 @@ class VideoInfo {
   final List<PlaylistItem> items;
 
   bool get isPlaylist => items.isNotEmpty;
+  bool get isTorrent => site?.startsWith('BitTorrent') == true;
 
   factory VideoInfo.fromJson(String url, Map<String, dynamic> j) => VideoInfo(
     url: url,
@@ -88,7 +95,7 @@ class DownloadItem {
   final int createdAt;
   final double percent, speed;
 
-  bool get isRunning => status == 'running' || status == 'queued';
+  bool get isRunning => status == 'running' || status == 'canceling' || status == 'queued';
   bool get isDone => status == 'done';
   bool get isFailed => status == 'failed' || status == 'canceled';
 

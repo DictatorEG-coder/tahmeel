@@ -5,7 +5,7 @@ import '../core/strings.dart';
 import '../core/theme.dart';
 import '../engine/models.dart';
 
-final _urlPattern = RegExp(r'https?://\S+');
+final _urlPattern = RegExp(r'(?:https?://\S+|magnet:\?\S+)', caseSensitive: false);
 
 String? extractUrl(String text) {
   final m = _urlPattern.firstMatch(text);
@@ -24,6 +24,7 @@ String qualityLabel(QualityOption o) {
 
 /// Picks the option closest to the saved default without going above it; the first video option is the best one.
 QualityOption pickQuality(List<QualityOption> options, String? pref) {
+  if (options.first.id.startsWith('torrent:')) return options.first;
   final videos = options.where((o) => !o.isAudio).toList();
   final limit = int.tryParse(pref ?? '');
   if (limit != null) {
@@ -31,7 +32,14 @@ QualityOption pickQuality(List<QualityOption> options, String? pref) {
       if (o.quality > 0 && o.quality <= limit) return o;
     }
   }
-  return videos.isNotEmpty ? videos.first : options.first;
+  // A first-run default of the highest available resolution can create huge files
+  // and make a normal phone appear stalled. Prefer a practical 720p default.
+  for (final target in [720, 480]) {
+    for (final o in videos) {
+      if (o.quality > 0 && o.quality <= target) return o;
+    }
+  }
+  return videos.isNotEmpty ? videos.last : options.first;
 }
 
 class QualityChip extends StatelessWidget {

@@ -29,6 +29,7 @@ class _SettingsPageState extends State<SettingsPage> {
   String? _newVersion;
   bool _store = false;
   bool _checking = false;
+  bool _installing = false;
 
   static const _choices = ['best', '720', '480', '360'];
 
@@ -119,6 +120,34 @@ class _SettingsPageState extends State<SettingsPage> {
       if (mounted) _toast(S.checkFailed);
     } finally {
       if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  Future<void> _installUpdate() async {
+    if (_installing) return;
+    setState(() => _installing = true);
+    try {
+      final result = await _api.installUpdate();
+      if (!mounted) return;
+      switch (result) {
+        case 'started':
+          _toast(S.updateStarting);
+          break;
+        case 'permission_required':
+          _toast(S.updatePermission);
+          break;
+        case 'no_update':
+          setState(() => _newVersion = null);
+          _toast(S.upToDate);
+          break;
+        default:
+          _toast(S.updateFailed);
+          break;
+      }
+    } catch (_) {
+      if (mounted) _toast(S.updateFailed);
+    } finally {
+      if (mounted) setState(() => _installing = false);
     }
   }
 
@@ -324,11 +353,19 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
           ],
         ),
-        if (_newVersion != null)
+        if (_newVersion != null) ...[
           Text(
             S.newVersion(_newVersion!),
             style: TextStyle(color: p.accent, fontSize: 12, fontWeight: FontWeight.w600),
           ),
+          TextButton.icon(
+            onPressed: _installing ? null : _installUpdate,
+            icon: _installing
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.download_rounded, size: 18),
+            label: Text(S.installUpdate),
+          ),
+        ],
       ],
     ),
   );

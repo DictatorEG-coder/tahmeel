@@ -1,23 +1,25 @@
 class S {
   static const appName = 'تحميل';
-  static const pasteHint = 'الصق رابط الفيديو';
+  static const pasteHint = 'الصق رابط المحتوى';
   static const paste = 'لصق';
   static const download = 'حمّل';
   static const audioOnly = 'صوت فقط';
   static const waitPrayer = 'صلِّ على النبي وأنت تنتظر';
-  static const checking = 'جارٍ تجهيز الفيديو...';
+  static const checking = 'جارٍ تجهيز المحتوى...';
   static const started = 'بدأ التحميل';
   static const home = 'الرئيسية';
   static const downloads = 'التحميلات';
   static const settings = 'الإعدادات';
+  static const reader = 'القراءة';
   static const all = 'الكل';
   static const running = 'يعمل';
   static const done = 'انتهى';
   static const emptyDownloads = 'لا توجد تحميلات بعد';
-  static const emptyHint = 'شارك رابط فيديو مع «تحميل» أو الصقه في الصفحة الرئيسية';
+  static const emptyHint = 'شارك رابط محتوى مع «تحميل» أو الصقه في الصفحة الرئيسية';
   static const savedToGallery = 'تم الحفظ في المعرض';
   static const waiting = 'في الانتظار';
   static const canceled = 'أُلغي';
+  static const cancelling = 'جارٍ الإلغاء...';
   static const play = 'تشغيل';
   static const share = 'مشاركة';
   static const delete = 'حذف';
@@ -71,6 +73,10 @@ class S {
   static const channelJoin = 'انضم إلى قناتنا لمزيد من التطبيقات';
   static const channelUrl = 'https://t.me/Dictator_channel2';
   static String newVersion(String v) => 'نسخة جديدة $v متاحة';
+  static const installUpdate = 'تنزيل وتثبيت التحديث';
+  static const updatePermission = 'اسمح للتطبيق بتثبيت التطبيقات ثم اضغط التثبيت مرة أخرى';
+  static const updateFailed = 'تعذّر تنزيل التحديث أو التحقق منه';
+  static const updateStarting = 'جارٍ فتح مثبت تحديث التطبيق';
   static String versionLabel(String v) => 'الإصدار $v';
   static const sectionAbout = 'عن التطبيق';
   static const aboutPrivacy =
@@ -131,6 +137,7 @@ class S {
   };
 
   static String error(String? code) => switch (code) {
+    'busy' => 'التطبيق مشغول حاليًا، حاول بعد قليل',
     'private' => 'الفيديو خاص أو يتطلب تسجيل الدخول',
     'missing' => 'الفيديو غير موجود أو تم حذفه',
     'unsupported' => 'هذا الرابط من موقع لا يدعمه «تحميل»',

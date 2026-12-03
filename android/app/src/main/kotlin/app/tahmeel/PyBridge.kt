@@ -6,7 +6,6 @@ import com.chaquo.python.android.AndroidPlatform
 import org.json.JSONObject
 
 interface ProgressCallback {
-    // Returns true to cancel the download.
     fun onProgress(percent: Double, speed: Double): Boolean
 }
 
@@ -32,23 +31,30 @@ object PyBridge {
     }
 
     private fun dataDir(ctx: Context) = ctx.applicationContext.filesDir.absolutePath
-
     fun appBuild(ctx: Context): Long = ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode
-
     fun engineNote(ctx: Context): String =
         runCatching { engine(ctx); loader(ctx).callAttr("note").toString() }.getOrDefault("unavailable")
 
-    fun info(ctx: Context, url: String): JSONObject = repairing(ctx) {
-        JSONObject(engine(ctx).callAttr("info", url).toString())
-    }
+    /** Public entry points always go through the router so all compatible fallbacks are centralized. */
+    fun info(ctx: Context, url: String): JSONObject = EngineRouter.info(ctx, url)
 
-    fun download(
-        ctx: Context, url: String, optionId: String, outDir: String, cb: ProgressCallback,
+    fun download(ctx: Context, url: String, optionId: String, outDir: String, cb: ProgressCallback): JSONObject =
+        EngineRouter.download(ctx, url, optionId, outDir, cb)
+
+    /** Internal yt-dlp adapter used by EngineRouter; never call the router from here. */
+    internal fun ytDlpInfo(ctx: Context, url: String): JSONObject =
+        repairing(ctx) { JSONObject(engine(ctx).callAttr("info", url).toString()) }
+
+    internal fun ytDlpDownload(
+        ctx: Context,
+        url: String,
+        optionId: String,
+        outDir: String,
+        cb: ProgressCallback,
     ): JSONObject = repairing(ctx) {
         JSONObject(engine(ctx).callAttr("download", url, optionId, outDir, cb).toString())
     }
 
-    // A signed engine update older than these functions answers with an error instead of crashing the call.
     private fun guarded(block: () -> JSONObject): JSONObject = try {
         block()
     } catch (e: Exception) {
@@ -64,11 +70,9 @@ object PyBridge {
     }
 
     fun update(ctx: Context): JSONObject = JSONObject(engine(ctx).callAttr("update").toString())
-
     fun version(ctx: Context): String =
         runCatching { JSONObject(engine(ctx).callAttr("version").toString()).optString("version", "?") }.getOrDefault("unavailable")
 
-    // A site changing its pages is the usual reason extraction breaks; a newer yt-dlp normally fixes it.
     private fun repairing(ctx: Context, call: () -> JSONObject): JSONObject {
         val first = call()
         if (BuildConfig.STORE || first.optBoolean("ok") || first.optString("code") != "extractor") return first
@@ -83,7 +87,6 @@ object PyBridge {
         val prefs = ctx.getSharedPreferences("engine", Context.MODE_PRIVATE)
         if (System.currentTimeMillis() - prefs.getLong("last_check", 0L) < DAY_MS) return
         val res = runCatching { update(ctx) }.getOrNull() ?: return
-        // Our own extraction logic also updates itself from the signed release, without a new APK.
         runCatching { engine(ctx); loader(ctx).callAttr("update", dataDir(ctx), appBuild(ctx)) }
         if (res.optBoolean("ok")) stamp(ctx)
     }
