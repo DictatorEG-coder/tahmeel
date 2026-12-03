@@ -282,3 +282,12 @@ The prior branch changes were reviewed before extending them. The branch must no
 - The coordinator alone reports combined progress/speed and cancellation. On unsupported/malformed ranges or worker failure, the partial segmented file is discarded and the existing single-stream path is used. Existing .part files bypass segmentation so ordinary resume remains intact.
 - No aria2 binary was added. This native Kotlin implementation avoids introducing aria2's GPL-2.0-only distribution constraint while improving direct-file throughput.
 - Verification pending: CI/Kotlin compile and device tests against servers with valid ranges, ignored ranges, changing validators, partial responses, and interrupted transfers.
+
+
+## Remote clip download — 2026-12-03
+
+- Added a time-range panel to the home screen for direct HTTP video files only. Users enter start/end as MM:SS or HH:MM:SS.
+- Added a remote trim operation through the existing Tools channel. It uses Media3 Transformer with a clipping configuration and saves the resulting MP4 through the selected MediaSaver destination.
+- Cancellation and progress use the existing toolProgress/toolCancel path.
+- Important limitation: this first implementation is restricted to direct HTTP(S) video URLs recognized by the native HTTP engine. It does not yet extract direct media URLs from watch pages or support HLS/DASH site pages. Whether network bytes are limited to the requested section depends on the origin's seek/byte-range behavior; some servers may transfer extra data.
+- No physical-device verification yet. Media3 remote-source behavior, range usage, redirects, and codec compatibility need testing.
