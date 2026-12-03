@@ -248,7 +248,7 @@ def test_nested_seasons_flatten_into_grouped_episode_items():
             {
                 "title": "Season 1",
                 "entries": [
-                    {"title": "Episode 1", "webpage_url": "https://site.test/s1/e1"},
+                    {"title": "Episode 1", "webpage_url": "https://site.test/s1/e1", "formats": [{}]},
                     {"title": "Episode 2", "webpage_url": "https://site.test/s1/e2"},
                 ],
             },
