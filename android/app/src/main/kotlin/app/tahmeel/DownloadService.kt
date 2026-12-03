@@ -321,7 +321,9 @@ class DownloadService : Service() {
         "flac" -> "audio/flac"
         "wav" -> "audio/wav"
         "opus", "ogg" -> "audio/ogg"
-        else -> "video/mp4"
+        "pdf" -> "application/pdf"
+        "epub" -> "application/epub+zip"
+        else -> "application/octet-stream"
     }
 
     private fun safeName(title: String): String =
