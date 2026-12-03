@@ -68,7 +68,7 @@ object TorrentEngine {
         val manager = SessionManager()
         var temporaryTorrent: File? = null
         var activeHandle: TorrentHandle? = null
-        try {
+        return try {
             require(optionId == "torrent") { "خيار تنزيل التورنت غير معروف" }
             manager.start()
             val root = File(outDir).canonicalFile.apply { mkdirs() }
