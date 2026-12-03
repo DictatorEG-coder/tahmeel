@@ -23,6 +23,8 @@ object TorrentEngine {
     private const val MAX_TORRENT_BYTES = 16L * 1024L * 1024L
     private val videoExt = setOf("mp4", "m4v", "mkv", "webm", "mov", "avi", "ts")
     private val audioExt = setOf("m4a", "mp3", "aac", "flac", "wav", "ogg", "opus")
+    private val archiveExt = setOf("zip", "cbz", "7z", "rar", "tar", "gz", "bz2", "xz")
+    private const val MAX_PREVIEW_FILES = 200
 
     fun accepts(source: String): Boolean {
         val value = source.trim()
@@ -36,21 +38,38 @@ object TorrentEngine {
         manager.start()
         try {
             val torrent = loadMetadata(ctx, source, manager)
-            val selected = selectMedia(torrent)
-            val size = torrent.files().fileSize(selected)
-            val kind = if (extension(torrent.files().fileName(selected)) in audioExt) "audio" else "video"
+            val files = torrent.files()
+            val options = JSONArray()
+            val selectable = (0 until files.numFiles())
+                .filter { !files.padFileAt(it) && files.fileSize(it) > 0L }
+            require(selectable.isNotEmpty()) { "التورنت لا يحتوي على ملفات قابلة للتنزيل" }
+            // Bound the preview UI for very large torrents; file selection is explicit.
+            selectable.take(MAX_PREVIEW_FILES).forEach { index ->
+                val name = files.fileName(index)
+                val ext = extension(name)
+                val kind = when {
+                    ext in audioExt -> "audio"
+                    ext in videoExt -> "video"
+                    ext in archiveExt -> "archive"
+                    else -> "file"
+                }
+                options.put(
+                    JSONObject().put("id", "torrent:$index")
+                        .put("kind", kind).put("quality", 0)
+                        .put("label", name.substringAfterLast('/').take(48))
+                        .put("size", files.fileSize(index))
+                )
+            }
             JSONObject()
                 .put("ok", true)
                 .put("type", "single")
                 .put("title", torrent.name().ifBlank { "Torrent download" })
-                .put("site", "BitTorrent")
+                .put("site", "BitTorrent · ${selectable.size} files")
                 .put("thumbnail", JSONObject.NULL)
                 .put("duration", JSONObject.NULL)
                 .put("uploader", "BitTorrent")
-                .put("options", JSONArray().put(
-                    JSONObject().put("id", "torrent").put("kind", kind)
-                        .put("quality", 0).put("label", "Torrent").put("size", size)
-                ))
+                .put("file_count", selectable.size)
+                .put("options", options)
         } finally {
             manager.stop()
         }
@@ -69,7 +88,7 @@ object TorrentEngine {
         var temporaryTorrent: File? = null
         var activeHandle: TorrentHandle? = null
         return try {
-            require(optionId == "torrent") { "خيار تنزيل التورنت غير معروف" }
+            require(optionId == "torrent" || optionId.startsWith("torrent:")) { "خيار تنزيل التورنت غير معروف" }
             manager.start()
             val root = File(outDir).canonicalFile.apply { mkdirs() }
             val torrent = if (isMagnet(source)) {
@@ -85,7 +104,15 @@ object TorrentEngine {
                 TorrentInfo(temporaryTorrent!!)
             }
             require(torrent.isValid) { "ملف التورنت لا يحتوي على بيانات صالحة" }
-            val selectedIndex = selectMedia(torrent)
+            val selectedIndex = if (optionId == "torrent") selectMedia(torrent) else {
+                val index = optionId.substringAfter("torrent:").toIntOrNull()
+                    ?: error("اختيار ملف التورنت غير صالح")
+                require(index in 0 until torrent.files().numFiles()) { "ملف التورنت المحدد غير موجود" }
+                require(!torrent.files().padFileAt(index) && torrent.files().fileSize(index) > 0L) {
+                    "ملف التورنت المحدد غير قابل للتنزيل"
+                }
+                index
+            }
             val storage = torrent.files()
             val selectedName = storage.fileName(selectedIndex)
             val priorities = Priority.array(Priority.IGNORE, storage.numFiles())
