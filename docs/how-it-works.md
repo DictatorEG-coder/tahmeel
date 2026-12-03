@@ -8,7 +8,7 @@ Tahmeel has three layers that run inside the app:
 |---|---|---|
 | Interface | Dart (Flutter) | Screens, the share sheet, settings |
 | Platform | Kotlin | Download service, SQLite, saving to the gallery, remuxing, updates |
-| Engine | Python (Chaquopy) + Kotlin native adapters | yt-dlp for supported sites; libtorrent4j for Magnet downloads; native HTTP engine planned |
+| Engine | Python (Chaquopy) + Kotlin native adapters | yt-dlp for supported sites and embedded players; native HTTP for direct files; libtorrent4j for Magnet downloads |
 
 ## From a shared link to a saved file
 
@@ -56,3 +56,12 @@ note on its row until the item is deleted.
 Magnet links are routed to the native, MIT-licensed libtorrent4j engine. It resolves torrent metadata on-device, selects the largest supported audio/video file, and downloads that file into the same private work directory used by the existing queue. The current history model represents one saved media file per queue row, so multi-file selection and downloading every file in a torrent are not yet exposed. Private-torrent tracker metadata is respected by libtorrent; no tracker injection or access-control bypass is performed.
 
 The torrent engine accepts Magnet URIs and direct HTTP(S) .torrent-file URLs. It currently selects the largest supported media file; multi-file selection, pause/resume persistence across process death, and real-device network verification remain pending.
+
+
+## Multi-engine routing
+
+- yt-dlp remains the primary extractor for its maintained site extractors, generic pages, HLS and DASH manifests.
+- When a catalog page has no usable formats, a bounded fallback inspects up to 2 MiB of HTML and tries up to eight ordinary iframe/video/source/manifest URLs with yt-dlp. It does not execute scripts, collect credentials, or bypass DRM/access controls.
+- Direct HTTP(S) audio/video files use a native downloader with finite timeouts, byte-range continuation when the server returns HTTP 206, and a bounded output path inside the queue work directory.
+- Magnet and .torrent sources use the native libtorrent4j adapter. The current implementation selects one largest supported media file per torrent.
+- The direct HTTP and BitTorrent adapters are implemented in source but remain subject to Android CI and physical-device verification. They are not yet release-ready.
