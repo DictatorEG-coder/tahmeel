@@ -331,7 +331,7 @@ class _HomePageState extends State<HomePage> {
                         width: 44,
                         height: 44,
                         decoration: const BoxDecoration(color: Color(0xD9FFFFFF), shape: BoxShape.circle),
-                        child: const Icon(Icons.play_arrow_rounded, color: Color(0xFFC8202C)),
+                        child: Icon(_selected?.id == 'cbz' ? Icons.menu_book_rounded : Icons.play_arrow_rounded, color: const Color(0xFFC8202C)),
                       ),
                     ),
                     if (formatDuration(info.duration).isNotEmpty)
