@@ -244,3 +244,13 @@ A CI green build does not establish that the named streaming sites work. Do not 
 - Scope is direct HTTP(S) video URLs only; watch pages, HLS/DASH manifests, and site-specific extraction remain pending.
 - Bandwidth savings are source-dependent: the source must support seeking/range requests for Media3 to avoid fetching unnecessary data.
 - Dart formatting/analyze/tests and Android ARM64 compile for the newest commits are pending; no device test yet.
+
+
+## Local .torrent import and full CI status — 2026-12-03
+
+- Added local `.torrent` file picker and app-private copy; remote .torrent URLs and Magnet remain supported.
+- Torrent metadata lists up to 200 non-padding files with sizes; users can select multiple files, each queued with its own file index.
+- CBZ/image-only ZIP reader supports PNG/JPEG/GIF/WebP/BMP/AVIF pages and back navigation.
+- Native HTTP segmented transfer and direct-video Media3 clip export added.
+- CI run for source commit `ee1d9712e0ac6cbec10acbfac9a619749324ccd5`: Python tests passed; Dart formatting, Flutter analyze, and Flutter tests passed. Android ARM64 build remains in progress; artifact not yet confirmed.
+- Device validation remains pending. No production release.
