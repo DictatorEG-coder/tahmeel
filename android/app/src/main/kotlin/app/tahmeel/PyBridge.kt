@@ -39,14 +39,14 @@ object PyBridge {
         runCatching { engine(ctx); loader(ctx).callAttr("note").toString() }.getOrDefault("unavailable")
 
     fun info(ctx: Context, url: String): JSONObject =
-        if (TorrentEngine.accepts(url)) TorrentEngine.info(ctx, url) else repairing(ctx) {
+        when {\n            TorrentEngine.accepts(url) -> TorrentEngine.info(ctx, url)\n            HttpDownloadEngine.accepts(url) -> HttpDownloadEngine.info(url)\n            else -> repairing(ctx) {
             JSONObject(engine(ctx).callAttr("info", url).toString())
         }
 
     fun download(
         ctx: Context, url: String, optionId: String, outDir: String, cb: ProgressCallback,
     ): JSONObject =
-        if (TorrentEngine.accepts(url)) TorrentEngine.download(ctx, url, optionId, outDir, cb) else repairing(ctx) {
+        when {\n            TorrentEngine.accepts(url) -> TorrentEngine.download(ctx, url, optionId, outDir, cb)\n            HttpDownloadEngine.accepts(url) -> HttpDownloadEngine.download(url, optionId, outDir, cb)\n            else -> repairing(ctx) {
             JSONObject(engine(ctx).callAttr("download", url, optionId, outDir, cb).toString())
         }
 
