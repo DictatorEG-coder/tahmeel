@@ -77,7 +77,7 @@ class ReaderParser {
   }
 
   static int _naturalCompare(String left, String right) {
-    final a = left.toLowerCase().split(RegExp(r'(\\d+)'));
+    final a = left.toLowerCase().split(RegExp(r'(\d+)'));
     final b = right.toLowerCase().split(RegExp(r'(\\d+)'));
     for (var i = 0; i < a.length && i < b.length; i++) {
       final an = int.tryParse(a[i]);
