@@ -90,7 +90,7 @@ class ReaderParser {
 
   static Archive _decodeZip(List<int> bytes) {
     final archive = ZipDecoder().decodeBytes(bytes);
-    if (archive.length > 500 || archive.fold<int>(0, (total, file) => total + file.size) > 100 * 1024 * 1024) {
+    if (archive.files.length > 500 || archive.files.fold<int>(0, (total, file) => total + file.size) > 100 * 1024 * 1024) {
       throw const FormatException('محتويات الأرشيف أكبر من الحد الآمن للقراءة');
     }
     return archive;
