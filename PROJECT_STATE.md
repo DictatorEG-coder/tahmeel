@@ -168,3 +168,13 @@ The prior branch changes were reviewed before extending them. The branch must no
 - PR #16 remains draft/open/unmerged. No official release published.
 - Physical device test is still pending. Do not claim the TikTok speed or other-site failures are fixed until the new APK is tested.
 - Anime4Day was identified in public search as a Telegram channel; a specific public post URL is needed for an individual-video test. AnimeZid uses a dynamic player-server list; new script scanning is best-effort only. All requested target sites remain unconfirmed pending device tests.
+
+
+## Approved content-extraction expansion — 2026-12-03
+
+- User approved implementation of a broader content downloader, with download completion and playable output as the primary success criterion (not merely recognizing a page or extracting a URL).
+- Added `docs/CONTENT_EXTRACTION_SPEC.md` covering watch-page extraction, Anime4up, EgyBest, FaselHD, Stardima, direct file hosts (including the supplied MegaMax example), selectable seasons/episodes, manga/comics chapters, and public PDF/EPUB/document downloads.
+- Approved example season selection: Season 1 (12 episodes), Season 2 (10 episodes), Season 3 (8 episodes). These are illustrative UI values, not verified metadata from the supplied Stardima URL.
+- Implementation status: specification only at this point. No new runtime feature or site compatibility is claimed. Existing PR #16 remains draft/open/unmerged; no release published.
+- Highest priority: investigate the supplied watch-page URLs against the existing yt-dlp + embedded-player + direct HTTP engines; identify why transfers fail; add fixture-backed adapters only where needed; validate completed files on the Android device.
+- Additional content types must reuse the bounded native queue, cancellation, progress, storage, output validation, and error lifecycle. No DRM/access-control bypass, credentials scraping, or private-server dependency.
