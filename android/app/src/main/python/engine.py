@@ -265,9 +265,12 @@ class _EmbedParser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.urls = []
+        self.scripts = []
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
+        if tag == "script" and values.get("src"):
+            self.scripts.append(values["src"])
         if tag in ("iframe", "video", "source", "embed"):
             for key in ("src", "data-src", "data-url", "data-video", "data-embed"):
                 if values.get(key):
@@ -312,11 +315,30 @@ def _embedded_candidates(page_url, ydl=None):
     decoded = re.sub(r"\\u003[aA]", ":", decoded)
     decoded = re.sub(r"\\u0026", "&", decoded, flags=re.I)
     decoded = decoded.replace("\\/", "/")
+    script_texts = []
+    # Some catalogs populate their player list from a same-origin JS bundle after page load.
+    # Inspect only a few bounded, same-host scripts; never execute them or follow arbitrary hosts.
+    page_host = (urlparse(page_url).hostname or "").lower()
+    opener = getattr(ydl, "urlopen", None)
+    for script_src in parser.scripts[:4]:
+        script_url = urljoin(page_url, script_src)
+        parsed_script = urlparse(script_url)
+        if parsed_script.scheme not in ("http", "https") or (parsed_script.hostname or "").lower() != page_host:
+            continue
+        try:
+            script_request = urllib.request.Request(script_url, headers={"Referer": page_url})
+            response = opener(script_request) if opener else urllib.request.urlopen(script_request, timeout=_TIMEOUT)
+            with response:
+                script_texts.append(response.read(1024 * 1024).decode("utf-8", errors="replace"))
+        except Exception:
+            continue
+    searchable = decoded + "\\n" + "\\n".join(script_texts)
+    searchable = searchable.replace("\\/", "/")
     values = list(parser.urls)
     manifest_pattern = r"""(?:https?:)?//[^\s"'<>\\]+?\.(?:m3u8|mpd)(?:\?[^\s"'<>\\]*)?"""
-    values.extend(re.findall(manifest_pattern, decoded, re.I))
+    values.extend(re.findall(manifest_pattern, searchable, re.I))
     keyed_pattern = r"""(?i)\b(?:file|src|source|url|hls|dash|playlist|manifest)\b\s*["']?\s*[:=]\s*["']([^"']{8,2048})["']"""
-    values.extend(re.findall(keyed_pattern, decoded))
+    values.extend(re.findall(keyed_pattern, searchable))
     candidates = []
     for value in values:
         value = html.unescape(str(value)).replace("\\/", "/").strip().strip(chr(34) + chr(39))
