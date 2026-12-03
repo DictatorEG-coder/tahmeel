@@ -26,12 +26,15 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final _controller = TextEditingController();
+  final _clipStartController = TextEditingController(text: '00:00');
+  final _clipEndController = TextEditingController(text: '00:30');
   final _api = EngineApi.instance;
   StreamSubscription<String>? _clipSub;
   VideoInfo? _info;
   QualityOption? _selected;
   Set<int> _picked = {};
   bool _loading = false;
+  bool _clipRunning = false;
   String? _error;
   String? _errorDetail;
   int _token = 0;
@@ -48,6 +51,8 @@ class _HomePageState extends State<HomePage> {
   void dispose() {
     _clipSub?.cancel();
     _controller.dispose();
+    _clipStartController.dispose();
+    _clipEndController.dispose();
     super.dispose();
   }
 
@@ -131,6 +136,54 @@ class _HomePageState extends State<HomePage> {
     final text = message.replaceAll(RegExp(r'https?://\S+'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
     if (text.isEmpty) return null;
     return text.length > 600 ? '${text.substring(0, 600)}...' : text;
+  }
+
+  int? _parseClipTime(String raw) {
+    final parts = raw.trim().split(':');
+    if (parts.length != 2 && parts.length != 3) return null;
+    final values = parts.map(int.tryParse).toList();
+    if (values.any((value) => value == null || value < 0)) return null;
+    if (values.last! >= 60) return null;
+    if (parts.length == 3 && values[1]! >= 60) return null;
+    final seconds = parts.length == 2
+        ? values[0]! * 60 + values[1]!
+        : values[0]! * 3600 + values[1]! * 60 + values[2]!;
+    return seconds * 1000;
+  }
+
+  Future<void> _downloadClip(VideoInfo info) async {
+    final start = _parseClipTime(_clipStartController.text);
+    final end = _parseClipTime(_clipEndController.text);
+    if (start == null || end == null || end <= start) {
+      _showClipMessage('اكتب وقت البداية والنهاية بصيغة دقائق:ثوانٍ أو ساعات:دقائق:ثوانٍ');
+      return;
+    }
+    if (_clipRunning) return;
+    setState(() => _clipRunning = true);
+    _api.toolProgress.value = 0;
+    try {
+      final result = await _api.toolRun({
+        'op': 'remoteTrim',
+        'uri': info.url,
+        'name': info.title,
+        'startMs': start,
+        'endMs': end,
+      });
+      if (result['ok'] != true) {
+        throw EngineFailure(result['code'] as String? ?? 'failed', result['message'] as String? ?? '');
+      }
+      if (!mounted) return;
+      _showClipMessage('تم حفظ المقطع: \${result['name'] ?? 'video_clip.mp4'}');
+    } catch (error) {
+      if (mounted) _showClipMessage('تعذر تنزيل المقطع: $error');
+    } finally {
+      if (mounted) setState(() => _clipRunning = false);
+    }
+  }
+
+  void _showClipMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _start() async {
@@ -303,6 +356,65 @@ class _HomePageState extends State<HomePage> {
     ),
   );
 
+  Widget _clipPanel(NzPalette p, VideoInfo info) => SurfaceCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('تنزيل جزء من الفيديو', style: TextStyle(color: p.text, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 5),
+        Text(
+          'لروابط الفيديو المباشرة فقط حاليًا. اكتب وقت البداية والنهاية.',
+          style: TextStyle(color: p.mute, fontSize: 12),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _clipStartController,
+                enabled: !_clipRunning,
+                textDirection: TextDirection.ltr,
+                keyboardType: TextInputType.datetime,
+                decoration: const InputDecoration(labelText: 'من', hintText: '00:00'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: _clipEndController,
+                enabled: !_clipRunning,
+                textDirection: TextDirection.ltr,
+                keyboardType: TextInputType.datetime,
+                decoration: const InputDecoration(labelText: 'إلى', hintText: '00:30'),
+              ),
+            ),
+          ],
+        ),
+        if (_clipRunning) ...[
+          const SizedBox(height: 10),
+          ValueListenableBuilder<int>(
+            valueListenable: _api.toolProgress,
+            builder: (context, value, _) => Column(
+              children: [
+                LinearProgressIndicator(value: value > 0 ? value / 100 : null),
+                const SizedBox(height: 4),
+                Text(value > 0 ? '$value%' : 'جارٍ تجهيز المقطع', style: TextStyle(color: p.mute, fontSize: 11)),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        FilledButton.tonalIcon(
+          onPressed: _clipRunning ? null : () => _downloadClip(info),
+          icon: _clipRunning
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.content_cut_rounded),
+          label: Text(_clipRunning ? 'جارٍ تنزيل المقطع' : 'تنزيل الجزء المحدد'),
+        ),
+      ],
+    ),
+  );
+
   List<Widget> _ready(NzPalette p, VideoInfo info) {
     final size = formatBytes(_selected?.size);
     return [
@@ -380,6 +492,10 @@ class _HomePageState extends State<HomePage> {
       ),
       const SizedBox(height: 14),
       _chips(info),
+      if (info.site == 'HTTP' && _selected?.kind == 'video') ...[
+        const SizedBox(height: 14),
+        _clipPanel(p, info),
+      ],
       const SizedBox(height: 18),
       _downloadButton(p, S.download),
     ];
