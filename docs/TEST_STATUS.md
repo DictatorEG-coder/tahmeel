@@ -164,3 +164,13 @@ A CI green build does not establish that the named streaming sites work. Do not 
 - Added fixture tests for ordinary HTML chapter image discovery, ordered CBZ packaging, and chapter-list extraction from public manga/comic series pages. Added direct image and PDF/EPUB MIME handling plus nested season selection metadata.
 - The latest branch head is `ef0541fa0aced6c11c7bdbfeebe19bede30cce46`. CI has not yet reported a run for this head. The prior run `47060110305` passed 51 Python tests and Flutter checks on an earlier commit; its Android job was cancelled. Do not treat that result as verification of the latest gallery/season/document code.
 - Required next checks: Python suite, Dart format/analyze/Flutter tests, Android ARM64 debug APK build, then device downloads. The generic gallery parser only targets public HTML readers that expose ordinary image URLs; JavaScript-only readers and every named video site still require individual verification.
+
+
+## yt-dlp impersonation fallback — 2026-12-03
+
+- Fixed the capability probe to construct `yt_dlp.YoutubeDL({"impersonate": "chrome"})` rather than testing only a raw `curl_cffi` session. This checks yt-dlp's own registered handler and target validation; on failure, impersonation is omitted and the standard request handler remains available.
+- Engine version: 1.4.7.
+- Added regression tests for yt-dlp rejecting and accepting the Chrome target.
+- CI run 47069435880 was queued when this note was written. Automated results are pending; no test pass or APK build is claimed here.
+- A physical-device test with the user's failing TikTok, Facebook, YouTube and FaselHD URLs remains mandatory.
+- Backend inventory on this branch: yt-dlp (HLS/DASH through yt-dlp), direct HTTP/HTTPS, BitTorrent/Magnet. Separate aria2 backend: not implemented.
