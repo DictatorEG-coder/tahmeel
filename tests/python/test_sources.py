@@ -30,3 +30,41 @@ def test_options_use_chrome_when_curl_cffi_is_available(monkeypatch):
 def test_impersonation_runtime_error_is_not_classified_as_private():
     message = 'YoutubeDLError: Impersonate target "chrome" is not available'
     assert engine._classify(message) == "runtime"
+
+
+def test_embed_parser_collects_iframe_and_manifest_links():
+    parser = engine._EmbedParser()
+    parser.feed('<iframe src="/player/42"></iframe><video><source src="https://cdn.test/a.m3u8"></video>')
+    assert parser.urls == ["/player/42", "https://cdn.test/a.m3u8"]
+
+
+def test_embedded_candidates_resolve_relative_links_and_limit(monkeypatch):
+    class Headers:
+        def get(self, key, default=""):
+            return "text/html"
+
+    class Response:
+        headers = Headers()
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def read(self, limit):
+            return b'<iframe src="/embed/1"></iframe><iframe src="https://player.test/2"></iframe>'
+
+    monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *a, **k: Response())
+    assert engine._embedded_candidates("https://catalog.test/watch/1") == [
+        "https://catalog.test/embed/1", "https://player.test/2"
+    ]
+
+
+def test_extract_with_embeds_uses_supported_player_after_catalog_failure(monkeypatch):
+    class FakeYdl:
+        def extract_info(self, url, download=False):
+            if url.endswith("/watch/1"):
+                raise ValueError("catalog has no supported video")
+            return {"id": "episode", "formats": [{"format_id": "1"}]}
+
+    monkeypatch.setattr(engine, "_embedded_candidates", lambda url: ["https://player.test/embed/1"])
+    result = engine._extract_with_embeds(FakeYdl(), "https://catalog.test/watch/1", engine._Collect())
+    assert result["id"] == "episode"
