@@ -137,3 +137,12 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Bumped bundled Python engine to 1.4.5 and added parser/fallback regression tests.
 - Site domains change frequently. Anime4Day, AnimeZed, Stardima, FaselHD, EgyBest, and ArabSeed have not yet been verified with real episode links. yt-dlp maintained extractors plus generic embed fallback will attempt them, but a site is only confirmed after a successful real download test.
 - Direct HTTP, BitTorrent, and embedded-player changes: source implemented; CI and device verification pending. Do not merge PR #16 or publish a release.
+
+
+## Latest verified multi-engine build — 2026-12-03
+
+- Source commit bfff068a38b499cd89da243f1d81e5d10b601502 passed all CI jobs in run 47007369745: Python engine tests, Dart format, Flutter analyze/tests, and Android ARM64 debug APK build.
+- Device-test artifact: tahmeel-debug-0254e1455643ce31e9109644a3437d240bb4ca1c (84,054,468 bytes; artifact ID 15672078618; 14-day retention).
+- Added native direct HTTP(S) media downloads with HTTP 206 range continuation, native libtorrent4j Magnet/.torrent downloads, and bounded embedded-player fallback in yt-dlp. All compile and automated test gates passed on this source commit.
+- PR #16 remains draft/open and unmerged. No official release was published.
+- Still pending: install and physical-device tests for direct HTTP resume, Magnet/.torrent connectivity, and actual public episode links from Anime4Day, AnimeZed, Stardima, FaselHD, EgyBest, and ArabSeed. These sites are attempted through yt-dlp + embed fallback but are not confirmed as working.
