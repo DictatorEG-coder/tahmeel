@@ -52,7 +52,19 @@ def test_embedded_candidates_resolve_relative_links_and_limit(monkeypatch):
         def read(self, limit):
             return b'<iframe src="/embed/1"></iframe><iframe src="https://player.test/2"></iframe>'
 
-    monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *a, **k: Response())
+    class NonHtmlResponse(Response):
+        class Headers:
+            def get(self, key, default=""):
+                return "application/octet-stream"
+
+        headers = Headers()
+
+    def fake_open(request, timeout=None):
+        if request.full_url == "https://catalog.test/watch/1":
+            return Response()
+        return NonHtmlResponse()
+
+    monkeypatch.setattr(engine.urllib.request, "urlopen", fake_open)
     assert engine._embedded_candidates("https://catalog.test/watch/1") == [
         "https://catalog.test/embed/1", "https://player.test/2"
     ]
