@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
@@ -9,8 +10,83 @@ class ReaderSection {
   final String text;
 }
 
+class ReaderImagePage {
+  const ReaderImagePage(this.name, this.bytes);
+
+  final String name;
+  final Uint8List bytes;
+}
+
 class ReaderParser {
   static const maxStructuredFileBytes = 50 * 1024 * 1024;
+
+
+  static List<ReaderImagePage> extractComicPages(List<int> bytes) {
+    if (bytes.isEmpty) throw const FormatException('ملف المانجا فارغ');
+    if (bytes.length > maxStructuredFileBytes) {
+      throw const FormatException('حجم ملف المانجا أكبر من الحد الآمن');
+    }
+    final archive = _decodeZip(bytes);
+    final pages = archive.files
+        .where((file) => !file.isDirectory && _isImagePage(file.name, file.content as List<int>))
+        .toList()
+      ..sort((a, b) => _naturalCompare(a.name, b.name));
+    if (pages.isEmpty) {
+      throw const FormatException('الأرشيف لا يحتوي على صفحات صور مدعومة');
+    }
+    if (pages.length > 500) {
+      throw const FormatException('عدد صفحات المانجا يتجاوز الحد الآمن (500 صفحة)');
+    }
+    var totalBytes = 0;
+    final result = <ReaderImagePage>[];
+    for (final file in pages) {
+      final content = file.content as List<int>;
+      if (content.length > 20 * 1024 * 1024) {
+        throw FormatException('الصورة ${file.name} أكبر من الحد الآمن');
+      }
+      totalBytes += content.length;
+      if (totalBytes > 100 * 1024 * 1024) {
+        throw const FormatException('إجمالي صور المانجا يتجاوز 100 ميجابايت');
+      }
+      result.add(ReaderImagePage(file.name, Uint8List.fromList(content)));
+    }
+    return result;
+  }
+
+  static bool _isImagePage(String name, List<int> bytes) {
+    final extension = name.split('.').last.toLowerCase();
+    if (bytes.length < 8) return false;
+    final png = bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4e &&
+        bytes[3] == 0x47 && bytes[4] == 0x0d && bytes[5] == 0x0a &&
+        bytes[6] == 0x1a && bytes[7] == 0x0a;
+    final jpeg = bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff;
+    final gif = String.fromCharCodes(bytes.take(6)) == 'GIF87a' ||
+        String.fromCharCodes(bytes.take(6)) == 'GIF89a';
+    final webp = bytes.length >= 12 &&
+        String.fromCharCodes(bytes.sublist(0, 4)) == 'RIFF' &&
+        String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP';
+    final bmp = bytes[0] == 0x42 && bytes[1] == 0x4d;
+    return switch (extension) {
+      'png' => png,
+      'jpg' || 'jpeg' => jpeg,
+      'gif' => gif,
+      'webp' => webp,
+      'bmp' => bmp,
+      _ => false,
+    };
+  }
+
+  static int _naturalCompare(String left, String right) {
+    final a = left.toLowerCase().split(RegExp(r'(\\d+)'));
+    final b = right.toLowerCase().split(RegExp(r'(\\d+)'));
+    for (var i = 0; i < a.length && i < b.length; i++) {
+      final an = int.tryParse(a[i]);
+      final bn = int.tryParse(b[i]);
+      final order = an != null && bn != null ? an.compareTo(bn) : a[i].compareTo(b[i]);
+      if (order != 0) return order;
+    }
+    return a.length.compareTo(b.length);
+  }
 
   static List<ReaderSection> parse(String extension, List<int> bytes) {
     if (bytes.isEmpty) throw const FormatException('الملف فارغ');
