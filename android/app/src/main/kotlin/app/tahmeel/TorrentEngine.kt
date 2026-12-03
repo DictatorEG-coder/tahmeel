@@ -51,7 +51,7 @@ object TorrentEngine {
                         .put("id", "torrent")
                         .put("kind", if (extension(torrent.files().fileName(selected)) in audioExt) "audio" else "video")
                         .put("quality", 0)
-                        .put("label", "Torrent · \${formatBytes(size)}")
+                        .put("label", "Torrent · ${formatBytes(size)}")
                         .put("size", size)
                 ))
         } finally {
