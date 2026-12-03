@@ -66,3 +66,16 @@ Result: engine and Flutter jobs passed; Android debug build failed at Kotlin com
 - Working-branch fix: runtime-probe curl-cffi once; enable Chrome impersonation only when the native transport is actually usable. If unavailable, allow yt-dlp's default transport to run. Classify this failure as `runtime`, not `private`.
 - Regression tests added for both transport paths and error classification. Engine version: 1.4.4.
 - Automated and device status for this fix: pending CI and a second physical-device test. Facebook and YouTube exact per-link outcomes were not included in the report, so they remain unclassified.
+
+
+## Multi-engine expansion — 2026-12-03
+
+| Check | Status | Evidence / limitation |
+|---|---|---|
+| Magnet URI parsing | Implemented; CI pending | Flutter URL extractor now accepts magnet: links; unit tests added |
+| Native BitTorrent adapter | Implemented; Android compile pending | libtorrent4j 2.1.0-39; metadata + one selected media file |
+| Magnet metadata resolution | Not device-tested | Requires reachable peers/trackers/DHT; 120-second metadata timeout |
+| Torrent download/progress/cancel | Not device-tested | Uses the existing foreground queue callback; six-hour operation cap |
+| .torrent file import | Not implemented | Current adapter accepts Magnet URI only |
+| Multiple files per torrent | Not implemented | Current history/finalizer accepts one output per queue row |
+| HTTP multi-connection engine | Not implemented | Candidate next engine after torrent compile and device validation |
