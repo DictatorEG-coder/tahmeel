@@ -291,3 +291,17 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Cancellation and progress use the existing toolProgress/toolCancel path.
 - Important limitation: this first implementation is restricted to direct HTTP(S) video URLs recognized by the native HTTP engine. It does not yet extract direct media URLs from watch pages or support HLS/DASH site pages. Whether network bytes are limited to the requested section depends on the origin's seek/byte-range behavior; some servers may transfer extra data.
 - No physical-device verification yet. Media3 remote-source behavior, range usage, redirects, and codec compatibility need testing.
+
+
+## Local torrent import and latest verification — 2026-12-03
+
+- Added a Home screen action to select a local `.torrent` file. The selected file is copied into app-private `filesDir/torrents` with a sanitized name and a 16 MiB size limit, then parsed by the native libtorrent adapter.
+- Torrent engine now accepts Magnet URIs, remote `.torrent` URLs, and imported local `.torrent` paths. Metadata preview exposes up to 200 non-padding files, their sizes, and per-file option IDs. The playlist picker defaults to the first file but supports selecting several or all displayed files.
+- Each selected torrent file becomes a queue item with its own `torrent:<index>` option ID persisted through Flutter, MethodChannel, SQLite, and the native engine.
+- Explicit DHT start added to metadata and download sessions. This does not yet prove peer discovery works on the user's network; device testing with a known-seeded torrent is still required.
+- Reader supports CBZ and image-only ZIP chapters with PNG/JPEG/GIF/WebP/BMP/AVIF signature checks, numeric page order, zoom, scrolling, and a back arrow.
+- Direct HTTP downloads now accept common archive extensions and attempt three parallel byte-range segments for new files >=8 MiB when the host advertises byte ranges; strict Content-Range and If-Range validation is used, with single-stream fallback.
+- Direct HTTP(S) video file links expose start/end clip inputs (MM:SS or HH:MM:SS) and export through Media3 Transformer. Watch pages and HLS/DASH are not yet supported for clip extraction; network savings depend on source seek/range behavior.
+- Latest CI run for source commit `ee1d9712e0ac6cbec10acbfac9a619749324ccd5`: Python tests, Dart format, Flutter analyze, and Flutter tests succeeded. Android ARM64 build is still in progress; no new APK/artifact has been confirmed.
+- PR #16 remains draft and unmerged. No Release is published. Physical-device testing for all newly added features is pending.
+- Remaining: Android build result/artifact; verify torrent peer discovery and resume; safe archive extraction; expand clip extraction to yt-dlp/HLS/DASH where feasible; test real anime/web URLs; evaluate optional Streamlink integration and license-safe alternatives to GPL-only aria2/gallery-dl.
