@@ -35,6 +35,7 @@ object TorrentEngine {
     fun info(ctx: Context, source: String): JSONObject = try {
         val manager = SessionManager()
         manager.start()
+        manager.startDht()
         try {
             val torrent = loadMetadata(ctx, source, manager)
             val files = torrent.files()
@@ -89,6 +90,7 @@ object TorrentEngine {
         return try {
             require(optionId == "torrent" || optionId.startsWith("torrent:")) { "خيار تنزيل التورنت غير معروف" }
             manager.start()
+            manager.startDht()
             val root = File(outDir).canonicalFile.apply { mkdirs() }
             val torrent = if (isMagnet(source)) {
                 val temp = File(ctx.cacheDir, "torrent-metadata").apply { mkdirs() }
