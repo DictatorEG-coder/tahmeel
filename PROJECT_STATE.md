@@ -188,3 +188,14 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Added regression tests for nested player traversal, per-hop Referer propagation, and unsafe URL rejection. Updated the existing embedded-extraction test to the new record interface.
 - Source commits: engine `24ba4b920bac06218e51562ad7b65c1dec8ae928`; tests `aac50dd78128dbfb69625fdf6cd621488ccce05b`.
 - Verification: CI run has not yet appeared for the latest commits; Python tests, Flutter checks, Android build, and physical-device downloads are **pending**. No target site is marked confirmed.
+
+
+## Content extraction follow-up — 2026-12-03
+
+- Nested-player extraction now traverses up to two iframe/player hops (five HTML pages total), scans at most four same-origin scripts per page, carries immediate-parent Referer headers, and rejects local/private IP literal targets.
+- Nested playlist data is flattened up to three levels and retains season/group labels. Playlist items now carry optional `groupTitle`; the selection UI groups contiguous episodes by season and offers a season-level select/deselect control.
+- Episode entries with a real `webpage_url` retain that URL even when formats are present; fallback playlist-index URLs are used only when no direct page URL is available.
+- Direct HTTP(S) PDF and EPUB URLs are now recognized as document downloads, and final saving maps PDF/EPUB and existing media extensions to their MIME types.
+- Added Python regression coverage for nested player traversal/Referer safety and nested season flattening, plus a Flutter model test for season metadata.
+- CI run `47060110305` on commit `7b6ee466433093fa75294a4e2b198e1dd3c177a0`: Python engine tests passed (51); Dart format, Flutter analyze and Flutter tests passed; Android job was cancelled when later commits superseded the run. The later season-grouping and PDF/EPUB commits have not yet been CI-verified.
+- Physical-device download tests remain pending. Site-specific extraction, complete series-season discovery from Stardima pages, Manga/Comics gallery extraction, and book pages that do not expose direct PDF/EPUB files remain outstanding. No site is confirmed solely by this work.
