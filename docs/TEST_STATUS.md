@@ -79,3 +79,19 @@ Result: engine and Flutter jobs passed; Android debug build failed at Kotlin com
 | .torrent file URL import | Implemented; CI pending | Direct HTTP(S) .torrent URLs are fetched with a 16 MiB cap and parsed by libtorrent4j |
 | Multiple files per torrent | Not implemented | Current history/finalizer accepts one output per queue row |
 | HTTP multi-connection engine | Not implemented | Candidate next engine after torrent compile and device validation |
+
+
+## Multi-engine expansion follow-up — 2026-12-03
+
+| Feature/check | Source status | Verification |
+|---|---|---|
+| libtorrent4j 2.1.0-39 adapter | API integration corrected | Android Kotlin compile pending |
+| Magnet + .torrent | Implemented, one largest audio/video file | CI/device pending; requires peers/trackers for Magnet |
+| Direct HTTP(S) media | Implemented; byte-range resume only when server returns 206 | Android compile and device network tests pending |
+| Embedded-player fallback | Implemented; 2 MiB HTML cap, max 8 candidate URLs | Python tests added; latest CI pending |
+| HLS/DASH | Handled through yt-dlp when the page/player exposes supported manifests | Real-site verification pending |
+| Anime4Day / AnimeZed / Stardima | Generic yt-dlp + embedded-player fallback will attempt links | Not confirmed; exact live episode links and successful downloads not yet tested |
+| FaselHD / EgyBest / ArabSeed | Generic yt-dlp + embedded-player fallback will attempt links | Not confirmed; exact live episode links and successful downloads not yet tested |
+| aria2 / Streamlink / gallery-dl | Not integrated | Not added because native Android compatibility and app output/queue integration have not been proven; yt-dlp already covers many stream/player sources |
+
+A CI green build does not establish that the named streaming sites work. Do not mark any of them supported until a public test episode successfully extracts and saves on a physical Android device.
