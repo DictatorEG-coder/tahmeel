@@ -317,7 +317,10 @@ class _SettingsPageState extends State<SettingsPage> {
                     children: [
                       Text(S.aboutPrivacy, style: TextStyle(color: p.text, fontSize: 13, height: 1.5)),
                       const SizedBox(height: 8),
-                      Text(S.aboutRights, style: TextStyle(color: p.mute, fontSize: 12.5, height: 1.5)),
+                      Text(
+                        '${S.aboutRights}\nتحديث تجريبي: وصل عبر نظام Dictator Updates.',
+                        style: TextStyle(color: p.mute, fontSize: 12.5, height: 1.5),
+                      ),
                     ],
                   ),
                 ),
