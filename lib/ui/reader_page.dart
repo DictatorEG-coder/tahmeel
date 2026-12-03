@@ -30,7 +30,6 @@ class _ReaderPageState extends State<ReaderPage> {
   List<ReaderSection> _sections = const [];
   bool _loading = false;
   double _fontSize = 17;
-  double _restoreOffset = 0;
   String _query = '';
 
   @override
@@ -107,7 +106,6 @@ class _ReaderPageState extends State<ReaderPage> {
         _name = path.split(Platform.pathSeparator).last;
         _extension = extension;
         _sections = sections;
-        _restoreOffset = restoreOffset;
         _loading = false;
       });
       await _api.setPref('reader_last_path', path);
