@@ -19,7 +19,7 @@ class QualityOption {
 }
 
 class PlaylistItem {
-  const PlaylistItem({required this.url, required this.title, this.duration, this.thumbnail, this.groupTitle, this.optionId});
+  const PlaylistItem({required this.url, required this.title, this.duration, this.thumbnail, this.groupTitle, this.optionId, this.size});
 
   final String url;
   final String title;
@@ -27,6 +27,7 @@ class PlaylistItem {
   final String? thumbnail;
   final String? groupTitle;
   final String? optionId;
+  final int? size;
 
   factory PlaylistItem.fromJson(Map<String, dynamic> j) => PlaylistItem(
     url: j['url'] as String,
@@ -35,6 +36,7 @@ class PlaylistItem {
     thumbnail: j['thumbnail'] as String?,
     groupTitle: j['groupTitle'] as String?,
     optionId: j['optionId'] as String?,
+    size: (j['size'] as num?)?.toInt(),
   );
 }
 
