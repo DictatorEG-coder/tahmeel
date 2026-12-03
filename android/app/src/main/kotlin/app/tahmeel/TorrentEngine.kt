@@ -54,6 +54,7 @@ object TorrentEngine {
                     JSONObject().put("url", source).put("title", name)
                         .put("groupTitle", folder ?: "Files")
                         .put("optionId", "torrent:$index")
+                        .put("size", files.fileSize(index))
                 )
             }
             JSONObject()
