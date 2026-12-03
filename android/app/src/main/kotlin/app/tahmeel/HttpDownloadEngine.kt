@@ -13,8 +13,7 @@ import java.util.Locale
 object HttpDownloadEngine {
     private val video = setOf("mp4", "m4v", "mkv", "webm", "mov", "avi", "3gp", "ts")
     private val audio = setOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "opus")
-    private val image = setOf("jpg", "jpeg", "png", "webp", "gif")
-    private val known = video + audio + image
+    private val known = video + audio
 
     fun accepts(source: String): Boolean {
         val uri = runCatching { URL(source.trim()) }.getOrNull() ?: return false
@@ -34,7 +33,6 @@ object HttpDownloadEngine {
             val mime = connection.contentType?.substringBefore(';')?.lowercase(Locale.ROOT).orEmpty()
             val kind = when {
                 ext in audio || mime.startsWith("audio/") -> "audio"
-                ext in image || mime.startsWith("image/") -> "image"
                 else -> "video"
             }
             return JSONObject().put("ok", true).put("type", "single")
