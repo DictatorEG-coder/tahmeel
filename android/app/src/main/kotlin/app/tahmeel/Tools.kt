@@ -144,8 +144,8 @@ object Tools {
                 val start = (args["startMs"] as? Number)?.toLong() ?: return fail("range", "missing start time")
                 val end = (args["endMs"] as? Number)?.toLong() ?: return fail("range", "missing end time")
                 if (start < 0L || end <= start) return fail("range", "invalid clip range")
-                tmp = File(dir, "remote_clip_${System.nanoTime()}.mp4")
-                val out = tmp
+                val out = File(dir, "remote_clip_${System.nanoTime()}.mp4")
+                tmp = out
                 transform(ctx, uri, out, cancel, progress, clip = start to end, audioBps = AUDIO_BPS)
                 if (!out.isFile || out.length() <= 0L) return fail("output", "clip export produced no file")
                 val stem = safeName(args["name"] as? String ?: "video", "video")
