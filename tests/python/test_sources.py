@@ -357,3 +357,31 @@ def test_gallery_download_creates_complete_ordered_cbz(monkeypatch, tmp_path):
         assert archive.namelist() == ["0001.jpg", "0002.jpg"]
         assert archive.read("0001.jpg") == b"first-image-bytes"
         assert archive.read("0002.jpg") == b"second-image-bytes"
+
+
+def test_manga_collection_lists_chapters_for_batch_selection(monkeypatch):
+    class Headers:
+        def get(self, key, default=""):
+            return "text/html" if key == "Content-Type" else default
+
+    class Response:
+        headers = Headers()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, limit):
+            return b"""<html><head><title>My Manga</title></head><body>
+            <a class='chapter-link' href='/manga/my-manga/chapter-1'>Chapter 1</a>
+            <a class='chapter-link' href='/manga/my-manga/chapter-2'>Chapter 2</a>
+            </body></html>"""
+
+    monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *a, **k: Response())
+    result = engine._gallery_collection_info("https://manga.test/manga/my-manga")
+    assert result["title"] == "My Manga"
+    assert [item["title"] for item in result["items"]] == ["Chapter 1", "Chapter 2"]
+    assert all(item["groupTitle"] == "Chapters" for item in result["items"])
+    assert result["options"][0]["id"] == "cbz"
