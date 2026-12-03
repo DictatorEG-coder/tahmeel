@@ -221,3 +221,10 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Changes are on `dictator/stability-feature-foundation` / draft PR #16. They are not merged or released. CI run 47069435880 was queued at the time of this update; no pass is claimed yet.
 - Physical-device verification is still required. The user's exact links must be tested on the phone before claiming the download failure is resolved.
 - Engine inventory: yt-dlp (including supported HLS/DASH), direct HTTP/HTTPS, and BitTorrent/Magnet are present in this branch. A separate aria2 backend is not implemented yet.
+
+
+## CI follow-up — 2026-12-03
+
+- First run 47069435880: 57 Python tests passed and one diagnostics test failed because the test inherited a fake yt-dlp transport and expected the old runtime label. The production probe tests themselves passed.
+- Isolated the diagnostics test from fake transport state in `tests/python/test_speed.py` (commit `956504016129ba8e52b643ba0edc79f3e30ac0d5`).
+- Follow-up run 47069536755 is in progress. Do not mark the change CI-passed until that run completes.
