@@ -81,7 +81,7 @@ object HttpDownloadEngine {
         require(output.parentFile == root) { "اسم الملف غير صالح" }
         val partial = File(root, "$safeName.part")
         var segmented = false
-        if (metadata.acceptsRanges && metadata.size != null && metadata.size >= MIN_SEGMENTED_BYTES) {
+        if (!partial.isFile && metadata.acceptsRanges && metadata.size != null && metadata.size >= MIN_SEGMENTED_BYTES) {
             try {
                 downloadSegmented(initial, partial, metadata, progress)
                 segmented = true
