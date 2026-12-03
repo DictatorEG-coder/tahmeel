@@ -118,3 +118,18 @@ A CI green build does not establish that the named streaming sites work. Do not 
 - Expanded generic page fallback to collect OpenGraph video metadata, common player data attributes, escaped JSON manifest URLs, and pass the catalog page as Referer when trying an embedded player. This does not bypass DRM, login walls, or other access controls.
 - Added regression tests for metadata extraction. Python engine suite passes on source commit 022457e (44 tests); Flutter tests and Android build are still running.
 - The named anime/movie sites are not present in yt-dlp's current official supported-sites catalogue. Generic embedded-player fallback is an attempt path only; none of Anime4Day, Anime Zed, Stardima, FaselHD, EgyBest, or ArabSeed is confirmed working until a real episode URL is tested on the phone.
+
+
+## Reliability repair build — 2026-12-03 (device feedback follow-up)
+
+- User reported the previous debug APK downloaded a TikTok video but took approximately 30 minutes; videos from other tested platforms failed.
+- Fixed dependency mismatch: curl-cffi 0.17.0 requires CFFI >=2.1.1. Android ARM64 CPython 3.13 CFFI 2.1.1 wheel is supplied via the pinned Flet wheel index; Chaquopy CI confirmed installation of curl-cffi 0.17.0, CFFI 2.1.1, yt-dlp 2026.11.23, and yt-dlp-ejs 0.8.0.
+- Changed first-run default video quality to 720p, then 480p if 720p is unavailable. Explicit saved quality preferences remain respected.
+- Expanded generic extraction to scan OpenGraph metadata, common player attributes, escaped JSON/JavaScript player properties, and up to four same-origin player scripts (bounded response sizes). Catalog Referer is carried into the final media download request.
+- Python tests: 48 passed. Dart format, Flutter analyze, Flutter tests passed.
+- Android ARM64 debug APK build passed in Actions run 47054778034, source commit 86f30970c0e526c9c940eb37e6976fff2413de2e.
+- Artifact ID 15694352577; APK size 93,783,253 bytes; artifact retention 14 days. APK SHA-256: 607f634ebec5e31328d7d8a820e2ad2f628d1f7d53abe2bedfc0bac955793eff.
+- This is a debug test build. The prior device failure is not considered fixed until the user repeats the test on the new APK.
+- AnimeZid's current watch/play flow loads its server list dynamically; same-origin player-script scanning was added as a best-effort extraction path. This is not yet device-confirmed.
+- Anime4Day surfaced as a Telegram channel rather than a standalone website; yt-dlp's Telegram embed extractor handles individual post links when Telegram exposes a public video URL. A channel root alone is not a confirmed downloadable video source.
+- Anime4Day, AnimeZid, Stardima, FaselHD, EgyBest, and ArabSeed remain unconfirmed until tested with real episode URLs on the device. No DRM, paywall, or access-control bypass is implemented.
