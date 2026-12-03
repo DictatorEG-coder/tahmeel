@@ -155,3 +155,16 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Automated Python suite passed (44 tests) on commit 022457e982a4900036e991a1c74d03575bbe05ae. Flutter validation and Android debug APK build are pending in Actions run 47053495056.
 - No site-specific support is confirmed for Anime4Day, Anime Zed, Stardima, FaselHD, EgyBest, or ArabSeed. They are absent from the current official yt-dlp supported-sites catalogue; generic embedded extraction is best-effort and requires testing against real public episode URLs.
 - Do not claim the speed issue is fixed until the user tests the new build. Do not mark any target site as supported without successful device download evidence.
+
+
+## Latest reliability repair — 2026-12-03
+
+- Device report: previous APK downloaded TikTok but took about 30 minutes; other tested platforms failed.
+- Repair: update yt-dlp to 2026.11.23; package curl-cffi 0.17.0 with its required CFFI 2.1.1 Android CPython 3.13 ARM64 wheel; keep yt-dlp-ejs 0.8.0.
+- First-run quality default now prefers 720p, then 480p; user-saved quality remains authoritative.
+- Generic fallback now checks OpenGraph media metadata, player data attributes, escaped JSON/JS media properties, and up to four same-origin script assets. Embedded-player Referer is forwarded into the media download request.
+- CI run 47054778034 on commit 86f30970c0e526c9c940eb37e6976fff2413de2e passed: 48 Python tests, Dart format, Flutter analyze/tests, Android ARM64 debug APK.
+- Test artifact ID 15694352577, name tahmeel-debug-518c99bb12e5ad585ba6fa919cd170e11974bc50, 14-day retention. APK SHA-256 607f634ebec5e31328d7d8a820e2ad2f628d1f7d53abe2bedfc0bac955793eff.
+- PR #16 remains draft/open/unmerged. No official release published.
+- Physical device test is still pending. Do not claim the TikTok speed or other-site failures are fixed until the new APK is tested.
+- Anime4Day was identified in public search as a Telegram channel; a specific public post URL is needed for an individual-video test. AnimeZid uses a dynamic player-server list; new script scanning is best-effort only. All requested target sites remain unconfirmed pending device tests.
