@@ -66,12 +66,14 @@ class ReaderParser {
         String.fromCharCodes(bytes.sublist(0, 4)) == 'RIFF' &&
         String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP';
     final bmp = bytes[0] == 0x42 && bytes[1] == 0x4d;
+    final avif = bytes.length >= 12 && String.fromCharCodes(bytes.sublist(4, 12)) == 'ftypavif';
     return switch (extension) {
       'png' => png,
       'jpg' || 'jpeg' => jpeg,
       'gif' => gif,
       'webp' => webp,
       'bmp' => bmp,
+      'avif' => avif,
       _ => false,
     };
   }
