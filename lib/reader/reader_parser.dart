@@ -35,7 +35,7 @@ class ReaderParser {
   }
 
   static ReaderSection _docx(List<int> bytes) {
-    final archive = ZipDecoder().decodeBytes(bytes);
+    final archive = _decodeZip(bytes);
     final documentFile = archive.findFile('word/document.xml');
     if (documentFile == null) throw const FormatException('ملف DOCX غير صالح');
     final xml = XmlDocument.parse(utf8.decode(documentFile.content as List<int>, allowMalformed: true));
@@ -86,6 +86,14 @@ class ReaderParser {
     }
     if (sections.isEmpty) throw const FormatException('لم يتم العثور على فصول قابلة للقراءة في الكتاب');
     return sections;
+  }
+
+  static Archive _decodeZip(List<int> bytes) {
+    final archive = ZipDecoder().decodeBytes(bytes);
+    if (archive.length > 500 || archive.fold<int>(0, (total, file) => total + file.size) > 100 * 1024 * 1024) {
+      throw const FormatException('محتويات الأرشيف أكبر من الحد الآمن للقراءة');
+    }
+    return archive;
   }
 
   static Iterable<XmlElement> _elements(XmlNode node, String localName) =>
