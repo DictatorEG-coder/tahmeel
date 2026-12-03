@@ -13,8 +13,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * On-device BitTorrent adapter. One queue row downloads the largest playable
- * audio/video file from a torrent, matching the app's single-output contract.
+ * On-device BitTorrent adapter. Torrent metadata is exposed as selectable queue items;
+ * each row downloads one selected file and retains the existing single-output contract.
  */
 object TorrentEngine {
     private const val METADATA_TIMEOUT_SECONDS = 120
@@ -23,7 +23,6 @@ object TorrentEngine {
     private const val MAX_TORRENT_BYTES = 16L * 1024L * 1024L
     private val videoExt = setOf("mp4", "m4v", "mkv", "webm", "mov", "avi", "ts")
     private val audioExt = setOf("m4a", "mp3", "aac", "flac", "wav", "ogg", "opus")
-    private val archiveExt = setOf("zip", "cbz", "7z", "rar", "tar", "gz", "bz2", "xz")
     private const val MAX_PREVIEW_FILES = 200
 
     fun accepts(source: String): Boolean {
