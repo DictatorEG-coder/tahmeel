@@ -157,3 +157,10 @@ A CI green build does not establish that the named streaming sites work. Do not 
 - Run `47060110305`, source commit `7b6ee466433093fa75294a4e2b198e1dd3c177a0`: Python suite passed (51 tests); Dart format, Flutter analyze, and Flutter tests passed. Android job was cancelled after subsequent branch commits superseded the run, so no APK/build pass is claimed for that run.
 - Later changes (season-group metadata/selection UI, nested-season flattening tests, direct PDF/EPUB recognition and MIME handling) are committed but still pending CI verification.
 - Physical device tests remain pending for every target site and for PDF/EPUB output. The current CI evidence does not confirm any named streaming site.
+
+
+## Manga/comic and document paths — 2026-12-03
+
+- Added fixture tests for ordinary HTML chapter image discovery, ordered CBZ packaging, and chapter-list extraction from public manga/comic series pages. Added direct image and PDF/EPUB MIME handling plus nested season selection metadata.
+- The latest branch head is `ef0541fa0aced6c11c7bdbfeebe19bede30cce46`. CI has not yet reported a run for this head. The prior run `47060110305` passed 51 Python tests and Flutter checks on an earlier commit; its Android job was cancelled. Do not treat that result as verification of the latest gallery/season/document code.
+- Required next checks: Python suite, Dart format/analyze/Flutter tests, Android ARM64 debug APK build, then device downloads. The generic gallery parser only targets public HTML readers that expose ordinary image URLs; JavaScript-only readers and every named video site still require individual verification.
