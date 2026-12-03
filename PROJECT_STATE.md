@@ -317,3 +317,9 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Source changes are committed to the existing draft PR branch. CI and Android intent/device verification are pending; do not mark this feature device-verified.
 - Release signing continues to use the four existing Tahmeel repository Actions secrets. No signing material was generated or changed in this work.
 - Central `Dictator-Updates/apps/tahmeel/stable.json` remains unpublished until a signed APK, version, package identity, SHA-256, and upgrade path are verified. Cross-repository publication still needs a narrowly scoped write credential; the app repository's default `GITHUB_TOKEN` cannot write to the separate central repository.
+
+## Update delivery smoke test — 2026-12-03
+
+- Prepared version `1.3.2+8` as a deliberately small update-delivery test. The only user-visible change is a short note in Settings → About stating that this test update arrived through Dictator Updates.
+- Release notes identify this as an update delivery/install smoke test. No download engine, database, permissions, signing material, or existing feature behavior is changed.
+- Pending: CI, signed APK build with the existing release key, central release/manifest publication, then physical-device update detection, download, hash verification, and Android installer handoff. Do not claim installation succeeded until the user confirms the installer completed.
