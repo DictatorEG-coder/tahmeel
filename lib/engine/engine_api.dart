@@ -15,6 +15,7 @@ class EngineApi {
       if (call.method == 'openReaderPath') _readerPaths.add(call.arguments as String);
       if (call.method == 'toolProgress') toolProgress.value = (call.arguments as num).toInt();
     });
+    unawaited(_channel.invokeMethod<void>('readerReady'));
   }
 
   static final EngineApi instance = EngineApi._();
