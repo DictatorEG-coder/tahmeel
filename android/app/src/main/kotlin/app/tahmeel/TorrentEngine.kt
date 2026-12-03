@@ -67,7 +67,8 @@ object TorrentEngine {
         optionId: String,
         outDir: String,
         progress: ProgressCallback,
-    ): JSONObject = try {
+    ): JSONObject {
+        return try {
         require(optionId == "torrent") { "خيار تنزيل التورنت غير معروف" }
         val manager = SessionManager()
         manager.start()
@@ -141,6 +142,7 @@ object TorrentEngine {
         JSONObject().put("ok", false)
             .put("code", if (safeMessage(e).contains("timeout", true) || safeMessage(e).contains("مهلة")) "network" else "torrent")
             .put("message", safeMessage(e))
+        }
     }
 
     private fun selectMedia(info: TorrentInfo): Int {
