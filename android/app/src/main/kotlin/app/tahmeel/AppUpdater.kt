@@ -35,48 +35,85 @@ object AppUpdater {
             setRequestProperty("User-Agent", "tahmeel")
         }
 
-    private fun valid(json: JSONObject, ctx: Context): Boolean {
-        if (!json.optBoolean("published", false)) return false
-        if (json.optInt("schemaVersion", -1) != 1) return false
-        if (json.optString("appId") != APP_KEY) return false
-        if (json.optString("packageName") != ctx.packageName) return false
+    /** Returns null only when the manifest is safe and contains a newer compatible build. */
+    private fun validationStatus(json: JSONObject, ctx: Context): String? {
+        if (!json.optBoolean("published", false)) return "not_published"
+        if (json.optInt("schemaVersion", -1) != 1) return "schema_mismatch"
+        if (json.optString("appId") != APP_KEY) return "app_mismatch"
+        if (json.optString("packageName") != ctx.packageName) return "package_mismatch"
 
         val build = json.optLong("versionCode", -1)
         val currentBuild = PyBridge.appBuild(ctx)
         val minimumBuild = json.optLong("minimumSupportedVersionCode", -1)
         val version = json.optString("latestVersion")
-        val release = json.optJSONObject("apk") ?: return false
+        val release = json.optJSONObject("apk") ?: return "missing_apk"
         val size = release.optLong("sizeBytes", -1)
         val hash = release.optString("sha256")
-        val apk = runCatching { Uri.parse(release.optString("url")) }.getOrNull() ?: return false
+        val apk = Uri.parse(release.optString("url"))
 
-        return build > currentBuild &&
-            minimumBuild in 1..build && currentBuild >= minimumBuild &&
-            versionPattern.matches(version) &&
-            size in 1..MAX_APK_BYTES && hashPattern.matches(hash) &&
-            apk.scheme == "https" && apk.host == "github.com" &&
-            apk.path.orEmpty().startsWith(RELEASE_PATH_PREFIX)
+        if (build < 1 || minimumBuild !in 1..build) return "invalid_version_code"
+        if (!versionPattern.matches(version)) return "invalid_version"
+        if (size !in 1..MAX_APK_BYTES) return "invalid_apk_size"
+        if (!hashPattern.matches(hash)) return "invalid_hash"
+        if (apk.scheme != "https" || apk.host != "github.com" ||
+            !apk.path.orEmpty().startsWith(RELEASE_PATH_PREFIX)) return "invalid_url"
+        if (currentBuild < minimumBuild) return "unsupported_build"
+        if (build <= currentBuild) return "up_to_date"
+        return null
     }
 
     /** The pending update, if a valid newer version was seen. */
     fun available(ctx: Context): JSONObject? {
         val raw = prefs(ctx).getString("manifest", null) ?: return null
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: return null
-        return if (valid(json, ctx)) json else null
+        return if (validationStatus(json, ctx) == null) json else null
     }
 
-    fun check(ctx: Context): JSONObject? {
-        val conn = open(MANIFEST)
+    /** Manual check result keeps connection and manifest failures distinct from an up-to-date result. */
+    fun checkStatus(ctx: Context): JSONObject {
+        val conn = try {
+            open(MANIFEST)
+        } catch (e: Exception) {
+            return JSONObject().put("status", "network_error").put("detail", e.javaClass.simpleName)
+        }
         try {
-            if (conn.responseCode != HttpURLConnection.HTTP_OK) return available(ctx)
-            val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-            if (!valid(json, ctx)) return available(ctx)
+            val response = try {
+                conn.responseCode
+            } catch (e: Exception) {
+                return JSONObject().put("status", "network_error").put("detail", e.javaClass.simpleName)
+            }
+            if (response != HttpURLConnection.HTTP_OK) {
+                return JSONObject().put("status", "http_error").put("httpCode", response)
+            }
+            val json = try {
+                JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+            } catch (e: Exception) {
+                return JSONObject().put("status", "invalid_json").put("detail", e.javaClass.simpleName)
+            }
+            val issue = validationStatus(json, ctx)
+            if (issue == "up_to_date") {
+                prefs(ctx).edit().putString("manifest", json.toString())
+                    .putLong("checked_at", System.currentTimeMillis()).apply()
+                return JSONObject().put("status", "up_to_date")
+                    .put("version", json.optString("latestVersion"))
+            }
+            if (issue != null) {
+                return JSONObject().put("status", issue)
+            }
             prefs(ctx).edit().putString("manifest", json.toString())
                 .putLong("checked_at", System.currentTimeMillis()).apply()
+            return JSONObject().put("status", "update_available")
+                .put("version", json.optString("latestVersion"))
+                .put("versionCode", json.optLong("versionCode"))
         } finally {
             conn.disconnect()
         }
-        return available(ctx)
+    }
+
+    /** Used by installation and the periodic background check; cached valid data remains a fallback. */
+    fun check(ctx: Context): JSONObject? {
+        val result = runCatching { checkStatus(ctx) }.getOrNull()
+        return if (result?.optString("status") == "update_available") available(ctx) else available(ctx)
     }
 
     /** Downloads, checks size/hash/package/version, then asks Android to install the APK. */

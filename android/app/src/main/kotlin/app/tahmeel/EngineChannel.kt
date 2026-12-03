@@ -178,7 +178,11 @@ class EngineChannel(
             }
             "updateInfo" -> background(result) {
                 if (BuildConfig.STORE) return@background null
-                val json = if (call.argument<Boolean>("refresh") == true) AppUpdater.check(ctx) else AppUpdater.available(ctx)
+                val json = if (call.argument<Boolean>("refresh") == true) {
+                    AppUpdater.checkStatus(ctx)
+                } else {
+                    AppUpdater.available(ctx)
+                }
                 json?.toString()
             }
             "installUpdate" -> background(result) {
