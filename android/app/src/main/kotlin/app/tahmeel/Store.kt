@@ -7,7 +7,8 @@ import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Row(val id: String, val url: String, val title: String, val optionId: String)\ndata class BatchItem(val url: String, val title: String, val thumb: String?, val optionId: String?)
+data class Row(val id: String, val url: String, val title: String, val optionId: String)
+data class BatchItem(val url: String, val title: String, val thumb: String?, val optionId: String?)
 
 // Single writer for download state. The service keeps running with the UI closed, so Dart only reads.
 class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "downloads.db", null, 6) {
