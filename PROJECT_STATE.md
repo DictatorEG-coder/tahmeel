@@ -126,3 +126,14 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Updated link parsing to recognize Magnet URIs and added Flutter tests.
 - Current torrent scope supports Magnet URIs and direct HTTP(S) .torrent-file URLs, and selects one largest media file per queue row. Multi-file selection, persisted torrent resume across process death, and device testing are still pending.
 - No PR merge or official release. CI compile and device tests must pass before asking the user to install a test APK.
+
+
+## Multi-engine expansion follow-up — 2026-12-03
+
+- Corrected the libtorrent4j integration to use the published 2.1.0-39 Java API (TorrentInfo constructors, SessionManager.download(TorrentInfo, ...), and TorrentHandle); the previous low-level SWIG calls did not compile. The next Android CI run is the proof gate.
+- Added HttpDownloadEngine.kt for direct HTTP(S) audio/video URLs. It probes metadata, downloads with finite timeouts, resumes an existing .part file only when the server responds with HTTP 206, validates final size when known, and returns one file to the existing queue finalizer.
+- Routed Magnet/.torrent and direct media URLs through PyBridge; all other web pages remain on yt-dlp.
+- Added a bounded generic embedded-player fallback to the Python engine: inspect at most 2 MiB of HTML and try at most eight iframe/video/source/manifest URLs. This is intended to improve compatibility with anime/movie catalog pages that embed a supported player host; it does not claim a site-specific extractor or bypass login/DRM.
+- Bumped bundled Python engine to 1.4.5 and added parser/fallback regression tests.
+- Site domains change frequently. Anime4Day, AnimeZed, Stardima, FaselHD, EgyBest, and ArabSeed have not yet been verified with real episode links. yt-dlp maintained extractors plus generic embed fallback will attempt them, but a site is only confirmed after a successful real download test.
+- Direct HTTP, BitTorrent, and embedded-player changes: source implemented; CI and device verification pending. Do not merge PR #16 or publish a release.
