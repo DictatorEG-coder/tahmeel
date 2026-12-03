@@ -95,3 +95,15 @@ Result: engine and Flutter jobs passed; Android debug build failed at Kotlin com
 | aria2 / Streamlink / gallery-dl | Not integrated | Not added because native Android compatibility and app output/queue integration have not been proven; yt-dlp already covers many stream/player sources |
 
 A CI green build does not establish that the named streaming sites work. Do not mark any of them supported until a public test episode successfully extracts and saves on a physical Android device.
+
+
+## Multi-engine CI result — 2026-12-03
+
+- Latest verified source commit: bfff068a38b499cd89da243f1d81e5d10b601502.
+- GitHub Actions run: https://github.com/DictatorEG-coder/tahmeel/actions/runs/47007369745.
+- Python engine tests: passed.
+- Dart format, Flutter analyze, Flutter tests: passed.
+- Android ARM64 debug APK build: passed; artifact uploaded as tahmeel-debug-0254e1455643ce31e9109644a3437d240bb4ca1c (84,054,468 bytes; artifact ID 15672078618; 14-day retention).
+- The first compile attempt found a missing return in TorrentEngine.download; corrected in bfff068 and verified by the successful Android build.
+- The artifact is a debug build with the .debug application ID suffix. It is for side-by-side device testing and is not a production release.
+- Physical-device verification of HTTP resume, Magnet/.torrent transfers, and the named anime/movie websites remains pending. No named website is marked confirmed from this CI build alone.
