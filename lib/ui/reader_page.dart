@@ -28,6 +28,7 @@ class _ReaderPageState extends State<ReaderPage> {
   String? _extension;
   String? _error;
   List<ReaderSection> _sections = const [];
+  List<ReaderImagePage> _mangaPages = const [];
   bool _loading = false;
   double _fontSize = 17;
   String _query = '';
@@ -64,7 +65,7 @@ class _ReaderPageState extends State<ReaderPage> {
     try {
       final file = await FilePicker.pickFile(
         type: FileType.custom,
-        allowedExtensions: const ['pdf', 'epub', 'txt', 'md', 'html', 'htm', 'docx'],
+        allowedExtensions: const ['pdf', 'epub', 'txt', 'md', 'html', 'htm', 'docx', 'cbz', 'zip'],
       );
       if (file == null) { return; }
       final path = file.path;
@@ -80,7 +81,7 @@ class _ReaderPageState extends State<ReaderPage> {
 
   Future<void> _openPath(String path, {double restoreOffset = 0}) async {
     final extension = path.split('.').last.toLowerCase();
-    if (!const {'pdf', 'epub', 'txt', 'md', 'html', 'htm', 'docx'}.contains(extension)) {
+    if (!const {'pdf', 'epub', 'txt', 'md', 'html', 'htm', 'docx', 'cbz', 'zip'}.contains(extension)) {
       _showError('صيغة الملف غير مدعومة');
       return;
     }
@@ -89,6 +90,7 @@ class _ReaderPageState extends State<ReaderPage> {
       _error = null;
       _path = null;
       _sections = const [];
+      _mangaPages = const [];
       _query = '';
       _search.clear();
     });
@@ -99,13 +101,19 @@ class _ReaderPageState extends State<ReaderPage> {
       if (length <= 0 || length > limit) {
         throw const FormatException('حجم الملف فارغ أو يتجاوز الحد الآمن للقراءة');
       }
-      final sections = extension == 'pdf' ? const <ReaderSection>[] : ReaderParser.parse(extension, await file.readAsBytes());
+      final bytes = await file.readAsBytes();
+      final isComic = extension == 'cbz' || extension == 'zip';
+      final mangaPages = isComic ? ReaderParser.extractComicPages(bytes) : const <ReaderImagePage>[];
+      final sections = extension == 'pdf' || isComic
+          ? const <ReaderSection>[]
+          : ReaderParser.parse(extension, bytes);
       if (!mounted) { return; }
       setState(() {
         _path = path;
         _name = path.split(Platform.pathSeparator).last;
         _extension = extension;
         _sections = sections;
+        _mangaPages = mangaPages;
         _loading = false;
       });
       await _api.setPref('reader_last_path', path);
@@ -134,6 +142,20 @@ class _ReaderPageState extends State<ReaderPage> {
   Future<void> _saveFont(double value) async {
     setState(() => _fontSize = value);
     await _api.setPref('reader_font_size', value.toStringAsFixed(1));
+  }
+
+  void _closeDocument() {
+    if (_loading) return;
+    setState(() {
+      _path = null;
+      _name = null;
+      _extension = null;
+      _sections = const [];
+      _mangaPages = const [];
+      _error = null;
+      _query = '';
+      _search.clear();
+    });
   }
 
   void _showError(String message) {
@@ -173,7 +195,14 @@ class _ReaderPageState extends State<ReaderPage> {
                 padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
                 child: Row(
                   children: [
-                    Icon(Icons.menu_book_rounded, color: p.accent, size: 25),
+                    if (_path != null)
+                      IconButton(
+                        tooltip: 'رجوع إلى مكتبة الملفات',
+                        onPressed: _loading ? null : _closeDocument,
+                        icon: Icon(Icons.arrow_back_rounded, color: p.accent),
+                      )
+                    else
+                      Icon(Icons.menu_book_rounded, color: p.accent, size: 25),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(S.reader, style: TextStyle(color: p.text, fontSize: 20, fontWeight: FontWeight.w700)),
@@ -256,7 +285,7 @@ class _ReaderPageState extends State<ReaderPage> {
               const SizedBox(height: 14),
               Text('اقرأ ملفاتك على الهاتف دون اتصال', style: TextStyle(color: p.text, fontWeight: FontWeight.w700, fontSize: 17)),
               const SizedBox(height: 8),
-              Text('PDF و EPUB و DOCX و TXT و Markdown و HTML', textAlign: TextAlign.center,
+              Text('PDF و EPUB و DOCX و TXT و Markdown و HTML و CBZ', textAlign: TextAlign.center,
                   style: TextStyle(color: p.mute, height: 1.7)),
               const SizedBox(height: 18),
               FilledButton.icon(onPressed: _pick, icon: const Icon(Icons.folder_open), label: const Text('اختيار ملف')),
@@ -267,6 +296,43 @@ class _ReaderPageState extends State<ReaderPage> {
     }
     if (_extension == 'pdf') {
       return PdfViewer.file(_path!);
+    }
+    if (_extension == 'cbz' || _extension == 'zip') {
+      return ListView.builder(
+        controller: _scroll,
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 100),
+        itemCount: _mangaPages.length,
+        itemBuilder: (context, index) {
+          final page = _mangaPages[index];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Text(
+                    'الصفحة ${index + 1} من ${_mangaPages.length}',
+                    style: TextStyle(color: p.mute, fontSize: 12),
+                  ),
+                ),
+                InteractiveViewer(
+                  minScale: 1,
+                  maxScale: 4,
+                  child: Image.memory(
+                    page.bytes,
+                    fit: BoxFit.contain,
+                    width: double.infinity,
+                    errorBuilder: (_, _, _) => Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text('تعذر عرض الصورة: ${page.name}', style: TextStyle(color: p.mute)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
     }
     final query = _query.trim().toLowerCase();
     final count = query.isEmpty ? 0 : _sections.fold<int>(0, (total, section) =>
