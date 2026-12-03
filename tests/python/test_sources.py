@@ -202,7 +202,7 @@ def test_embedded_candidate_records_follow_two_nested_player_hops(monkeypatch):
     assert by_url["https://catalog.test/embed/1"] == "https://catalog.test/watch/1"
     assert by_url["https://catalog.test/player/2"] == "https://catalog.test/embed/1"
     assert by_url["https://cdn.test/master.m3u8"] == "https://catalog.test/player/2"
-    assert requests[1].headers.get("Referer") == "https://catalog.test/embed/1"
+    assert requests[2].headers.get("Referer") == "https://catalog.test/embed/1"
 
 
 def test_nested_player_extraction_passes_immediate_referer_to_download(monkeypatch):
