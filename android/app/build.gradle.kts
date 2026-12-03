@@ -83,13 +83,14 @@ chaquopy {
         version = "3.13"
         buildPython(System.getenv("TAHMEEL_BUILD_PYTHON") ?: "python3.13")
         pip {
-            // Pin the Android CPython 3.13 wheel release with the current native curl bundle.
-            // Keep dependency resolution disabled so Chaquopy does not substitute non-Android native wheels.
+            // Pin Android ARM64 wheels explicitly. curl-cffi 0.17 requires CFFI >=2.1.1;
+            // use Flet's CPython 3.13 Android wheel rather than the older Chaquopy CFFI 1.17.1 wheel.
             options("--no-deps")
+            options("--find-links", "https://pypi.flet.dev/cffi/")
             install("yt-dlp==2026.11.23")
             install("yt-dlp-ejs==0.8.0")
             install("curl-cffi==0.17.0")
-            install("cffi==1.17.1")
+            install("cffi==2.1.1")
             install("pycparser")
             install("certifi")
             install("pycryptodomex==3.21.0")
