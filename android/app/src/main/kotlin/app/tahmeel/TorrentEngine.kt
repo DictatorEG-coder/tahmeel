@@ -39,25 +39,22 @@ object TorrentEngine {
         try {
             val torrent = loadMetadata(ctx, source, manager)
             val files = torrent.files()
-            val options = JSONArray()
+            val options = JSONArray().put(
+                JSONObject().put("id", "torrent").put("kind", "file")
+                    .put("quality", 0).put("label", "Torrent files")
+            )
+            val items = JSONArray()
             val selectable = (0 until files.numFiles())
                 .filter { !files.padFileAt(it) && files.fileSize(it) > 0L }
             require(selectable.isNotEmpty()) { "التورنت لا يحتوي على ملفات قابلة للتنزيل" }
-            // Bound the preview UI for very large torrents; file selection is explicit.
+            // Use the existing playlist picker so the user can select one, several, or all files.
             selectable.take(MAX_PREVIEW_FILES).forEach { index ->
                 val name = files.fileName(index)
-                val ext = extension(name)
-                val kind = when {
-                    ext in audioExt -> "audio"
-                    ext in videoExt -> "video"
-                    ext in archiveExt -> "archive"
-                    else -> "file"
-                }
-                options.put(
-                    JSONObject().put("id", "torrent:$index")
-                        .put("kind", kind).put("quality", 0)
-                        .put("label", name.substringAfterLast('/').take(48))
-                        .put("size", files.fileSize(index))
+                val folder = name.substringBeforeLast('/', "").takeIf { it.isNotBlank() }
+                items.put(
+                    JSONObject().put("url", source).put("title", name)
+                        .put("groupTitle", folder ?: "Files")
+                        .put("optionId", "torrent:$index")
                 )
             }
             JSONObject()
@@ -69,7 +66,9 @@ object TorrentEngine {
                 .put("duration", JSONObject.NULL)
                 .put("uploader", "BitTorrent")
                 .put("file_count", selectable.size)
+                .put("preview_count", items.length())
                 .put("options", options)
+                .put("items", items)
         } finally {
             manager.stop()
         }
