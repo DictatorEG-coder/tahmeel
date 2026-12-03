@@ -332,7 +332,7 @@ def _embedded_candidates(page_url, ydl=None):
                 script_texts.append(response.read(1024 * 1024).decode("utf-8", errors="replace"))
         except Exception:
             continue
-    searchable = decoded + "\\n" + "\\n".join(script_texts)
+    searchable = decoded + "\n" + "\n".join(script_texts)
     searchable = searchable.replace("\\/", "/")
     values = list(parser.urls)
     manifest_pattern = r"""(?:https?:)?//[^\s"'<>\\]+?\.(?:m3u8|mpd)(?:\?[^\s"'<>\\]*)?"""
