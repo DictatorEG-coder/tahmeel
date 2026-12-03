@@ -228,3 +228,20 @@ The prior branch changes were reviewed before extending them. The branch must no
 - First run 47069435880: 57 Python tests passed and one diagnostics test failed because the test inherited a fake yt-dlp transport and expected the old runtime label. The production probe tests themselves passed.
 - Isolated the diagnostics test from fake transport state in `tests/python/test_speed.py` (commit `956504016129ba8e52b643ba0edc79f3e30ac0d5`).
 - Follow-up run 47069536755 is in progress. Do not mark the change CI-passed until that run completes.
+
+
+## Smart engine routing and offline reader — 2026-12-03
+
+- User approved implementation of automatic compatible-engine fallback and a local file reader.
+- Added EngineRouter as the single routing point behind PyBridge. Magnet/.torrent sources remain on the native BitTorrent engine; watch pages and HLS/DASH remain on yt-dlp; direct media files try resumable HTTP first and fall back to a compatible yt-dlp format if HTTP fails; direct documents/images remain on HTTP without an invalid format fallback.
+- Cancellation never triggers a second engine. The existing native queue, progress callback, output finalizer, and cancellation lifecycle remain in use.
+- Added an offline reader tab with PDF rendering (pdfrx), EPUB spine parsing, DOCX paragraph extraction, and TXT/Markdown/HTML text reading. The Android system file picker is used; structured parsing is capped at 50 MiB and PDF at 250 MiB.
+- The reader stores the last local file path, text scroll offset, and font size in app-local preferences. HTML script/style content is excluded; EPUB/HTML content is not executed.
+- Added parser tests for UTF-8 text, HTML script exclusion, DOCX paragraphs, EPUB spine order, unsupported formats, and structured-file size limits.
+- Added docs/ENGINE_READER_ARCHITECTURE.md with route policy, constraints, and remaining limitations.
+- aria2 was not bundled: no verified maintained Android ARM64 binary/integration was available. Do not claim aria2 support.
+- Current source changes are committed to dictator/stability-feature-foundation and remain in draft PR #16. No merge or release.
+- CI run 47069536755 completed Python/engine and Flutter checks successfully, but its Android job was cancelled. It predates the router and reader changes and does not verify them.
+- The latest source head after these changes is 6f7b30c7b8ab2bd04319b39b48f888bc230cc568. No CI result for this head has been returned yet.
+- Physical-device verification remains pending for HTTP-to-yt-dlp fallback, Magnet/.torrent transfers, PDF, EPUB, DOCX, TXT, Markdown, and HTML. Do not mark these device-verified.
+- Next: obtain a fresh CI run for the current head, resolve any compile/analyzer/test failures, then install a debug artifact and test on the Infinix Smart 8 Android 13 device.
