@@ -1,6 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
-
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
@@ -90,7 +88,7 @@ class ReaderParser {
 
   static String _zipPath(String value) {
     final parts = <String>[];
-    for (final part in value.replaceAll('\\\\', '/').split('/')) {
+    for (final part in value.replaceAll(String.fromCharCode(92), '/').split('/')) {
       if (part.isEmpty || part == '.') continue;
       if (part == '..') {
         if (parts.isNotEmpty) parts.removeLast();
