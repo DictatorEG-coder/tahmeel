@@ -5,7 +5,7 @@ import '../core/strings.dart';
 import '../core/theme.dart';
 import '../engine/models.dart';
 
-final _urlPattern = RegExp(r'https?://\S+');
+final _urlPattern = RegExp(r'(?:https?://\S+|magnet:\?\S+)', caseSensitive: false);
 
 String? extractUrl(String text) {
   final m = _urlPattern.firstMatch(text);
