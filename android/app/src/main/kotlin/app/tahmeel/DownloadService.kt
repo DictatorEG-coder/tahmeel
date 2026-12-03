@@ -326,6 +326,12 @@ class DownloadService : Service() {
         "opus", "ogg", "oga" -> "audio/ogg"
         "pdf" -> "application/pdf"
         "epub" -> "application/epub+zip"
+        "cbz" -> "application/vnd.comicbook+zip"
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "webp" -> "image/webp"
+        "avif" -> "image/avif"
+        "gif" -> "image/gif"
         else -> "application/octet-stream"
     }
 
