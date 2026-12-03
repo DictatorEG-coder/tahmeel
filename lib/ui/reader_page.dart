@@ -143,20 +143,20 @@ class _ReaderPageState extends State<ReaderPage> {
 
   TextSpan _highlight(String source, Color normal, Color accent) {
     final query = _query.trim();
-    if (query.isEmpty) return TextSpan(text: source, style: TextStyle(color: normal, height: 1.9));
+    if (query.isEmpty) { return TextSpan(text: source, style: TextStyle(color: normal, height: 1.9)); }
     final matches = RegExp(RegExp.escape(query), caseSensitive: false).allMatches(source);
-    if (matches.isEmpty) return TextSpan(text: source, style: TextStyle(color: normal, height: 1.9));
+    if (matches.isEmpty) { return TextSpan(text: source, style: TextStyle(color: normal, height: 1.9)); }
     final spans = <TextSpan>[];
     var cursor = 0;
     for (final match in matches) {
-      if (match.start > cursor) spans.add(TextSpan(text: source.substring(cursor, match.start)));
+      if (match.start > cursor) { spans.add(TextSpan(text: source.substring(cursor, match.start))); }
       spans.add(TextSpan(
         text: source.substring(match.start, match.end),
         style: TextStyle(backgroundColor: accent.withValues(alpha: .22), fontWeight: FontWeight.w700),
       ));
       cursor = match.end;
     }
-    if (cursor < source.length) spans.add(TextSpan(text: source.substring(cursor)));
+    if (cursor < source.length) { spans.add(TextSpan(text: source.substring(cursor))); }
     return TextSpan(style: TextStyle(color: normal, height: 1.9), children: spans);
   }
 
@@ -176,7 +176,7 @@ class _ReaderPageState extends State<ReaderPage> {
                     Icon(Icons.menu_book_rounded, color: p.accent, size: 25),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(S.reader, style: TextStyle(color: p.ink, fontSize: 20, fontWeight: FontWeight.w700)),
+                      child: Text(S.reader, style: TextStyle(color: p.text, fontSize: 20, fontWeight: FontWeight.w700)),
                     ),
                     FilledButton.tonalIcon(
                       onPressed: _loading ? null : _pick,
@@ -250,7 +250,7 @@ class _ReaderPageState extends State<ReaderPage> {
             children: [
               Icon(Icons.auto_stories_rounded, size: 58, color: p.mute),
               const SizedBox(height: 14),
-              Text('اقرأ ملفاتك على الهاتف دون اتصال', style: TextStyle(color: p.ink, fontWeight: FontWeight.w700, fontSize: 17)),
+              Text('اقرأ ملفاتك على الهاتف دون اتصال', style: TextStyle(color: p.text, fontWeight: FontWeight.w700, fontSize: 17)),
               const SizedBox(height: 8),
               Text('PDF و EPUB و DOCX و TXT و Markdown و HTML', textAlign: TextAlign.center,
                   style: TextStyle(color: p.mute, height: 1.7)),
@@ -262,7 +262,7 @@ class _ReaderPageState extends State<ReaderPage> {
       );
     }
     if (_extension == 'pdf') {
-      return PdfViewer.file(File(_path!));
+      return PdfViewer.file(_path!);
     }
     final query = _query.trim().toLowerCase();
     final count = query.isEmpty ? 0 : _sections.fold<int>(0, (total, section) =>
@@ -292,7 +292,7 @@ class _ReaderPageState extends State<ReaderPage> {
                         child: Text(section.title, style: TextStyle(color: p.accent, fontSize: _fontSize + 2, fontWeight: FontWeight.w700)),
                       ),
                     SelectableText.rich(
-                      _highlight(section.text, p.ink, p.accent),
+                      _highlight(section.text, p.text, p.accent),
                       textDirection: TextDirection.rtl,
                       style: TextStyle(fontSize: _fontSize),
                     ),
