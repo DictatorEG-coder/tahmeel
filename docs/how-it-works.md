@@ -8,7 +8,7 @@ Tahmeel has three layers that run inside the app:
 |---|---|---|
 | Interface | Dart (Flutter) | Screens, the share sheet, settings |
 | Platform | Kotlin | Download service, SQLite, saving to the gallery, remuxing, updates |
-| Engine | Python (Chaquopy) | Reads links and downloads streams with yt-dlp |
+| Engine | Python (Chaquopy) + Kotlin native adapters | yt-dlp for supported sites; libtorrent4j for Magnet downloads; native HTTP engine planned |
 
 ## From a shared link to a saved file
 
@@ -17,7 +17,7 @@ Tahmeel has three layers that run inside the app:
 2. The engine asks yt-dlp for the formats and returns only the ones the phone
    can finish: a single file, or H.264/HEVC video with AAC audio
 3. The choice is stored in SQLite and the foreground service starts. It runs
-   one download at a time and survives the interface being closed
+   bounded concurrent jobs and survives the interface being closed
 4. Separate video and audio streams are downloaded one after the other.
    Android's `MediaMuxer` combines them into MP4 without re-encoding; HLS
    downloads, which arrive as MPEG-TS, are rewritten into MP4 the same way
@@ -50,3 +50,9 @@ one falls back to the copy inside the APK.
 The app keeps no log. A failed preview shows a short note from the engine under
 the message, with links removed, and a failed download keeps the same kind of
 note on its row until the item is deleted.
+
+## BitTorrent
+
+Magnet links are routed to the native, MIT-licensed libtorrent4j engine. It resolves torrent metadata on-device, selects the largest supported audio/video file, and downloads that file into the same private work directory used by the existing queue. The current history model represents one saved media file per queue row, so multi-file selection and downloading every file in a torrent are not yet exposed. Private-torrent tracker metadata is respected by libtorrent; no tracker injection or access-control bypass is performed.
+
+The torrent engine is currently limited to Magnet URIs. Direct .torrent-file import, multi-file selection, pause/resume persistence, and real-device network verification remain pending.
