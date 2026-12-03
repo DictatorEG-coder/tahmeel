@@ -669,7 +669,8 @@ def info(url, lg):
             _cache_put(base, None, data)
     if data.get("_type") == "playlist" and not item:
         entries = [e for e in (data.get("entries") or []) if e]
-        if len(entries) > 1:
+        flattened = list(_flatten_playlist_entries(entries))
+        if len(flattened) > 1 or any(e.get("entries") for e in entries):
             return _playlist_payload(base, data, lg)
     data = _single(data)
     formats = data.get("formats") or []
