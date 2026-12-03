@@ -7,37 +7,41 @@ import org.libtorrent4j.InfoHash
 import org.libtorrent4j.Priority
 import org.libtorrent4j.SessionManager
 import org.libtorrent4j.TorrentInfo
+import org.libtorrent4j.TorrentHandle
 import org.libtorrent4j.swig.error_code
 import org.libtorrent4j.swig.libtorrent
 import org.libtorrent4j.swig.torrent_flags_t
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
- * On-device BitTorrent adapter. It deliberately downloads one playable media file
- * from a torrent because the current download-history row represents one saved item.
- * File selection UI can be added without changing the native session implementation.
+ * On-device BitTorrent adapter. The current queue row represents one saved item,
+ * so the engine downloads the largest playable audio/video file from each torrent.
  */
 object TorrentEngine {
-    private const val METADATA_TIMEOUT_SECONDS = 120L
+    private const val METADATA_TIMEOUT_SECONDS = 120
     private const val DOWNLOAD_TIMEOUT_MS = 6L * 60L * 60L * 1000L
     private const val POLL_MS = 1000L
-    private const val MAX_TORRENT_BYTES = 2 * 1024 * 1024
+    private const val MAX_TORRENT_BYTES = 16L * 1024L * 1024L
     private val videoExt = setOf("mp4", "m4v", "mkv", "webm", "mov", "avi", "ts")
     private val audioExt = setOf("m4a", "mp3", "aac", "flac", "wav", "ogg", "opus")
 
-    fun accepts(source: String): Boolean = source.trim().startsWith("magnet:?", ignoreCase = true)
+    fun accepts(source: String): Boolean {
+        val value = source.trim()
+        return value.startsWith("magnet:?", ignoreCase = true) ||
+            (value.startsWith("https://", true) || value.startsWith("http://", true)) &&
+            value.substringBefore('?').substringBefore('#').endsWith(".torrent", ignoreCase = true)
+    }
 
     fun info(ctx: Context, source: String): JSONObject = try {
         val manager = SessionManager()
         manager.start()
         try {
-            val temp = File(ctx.cacheDir, "torrent-metadata").apply { mkdirs() }
-            val bytes = manager.fetchMagnet(source, METADATA_TIMEOUT_SECONDS.toInt(), temp)
-                ?: error("تعذر جلب بيانات التورنت من النظراء أو المتتبعات")
-            require(bytes.size in 1..MAX_TORRENT_BYTES) { "بيانات التورنت غير صالحة أو أكبر من الحد المسموح" }
-            val torrent = TorrentInfo(bytes)
+            val torrent = loadMetadata(ctx, source, manager)
             val selected = selectMedia(torrent)
             val size = torrent.files().fileSize(selected)
+            val kind = if (extension(torrent.files().fileName(selected)) in audioExt) "audio" else "video"
             JSONObject()
                 .put("ok", true)
                 .put("type", "single")
@@ -49,9 +53,9 @@ object TorrentEngine {
                 .put("options", JSONArray().put(
                     JSONObject()
                         .put("id", "torrent")
-                        .put("kind", if (extension(torrent.files().fileName(selected)) in audioExt) "audio" else "video")
+                        .put("kind", kind)
                         .put("quality", 0)
-                        .put("label", "Torrent · ${formatBytes(size)}")
+                        .put("label", "Torrent")
                         .put("size", size)
                 ))
         } finally {
@@ -69,51 +73,69 @@ object TorrentEngine {
         progress: ProgressCallback,
     ): JSONObject {
         return try {
-        require(optionId == "torrent") { "خيار تنزيل التورنت غير معروف" }
-        val manager = SessionManager()
-        manager.start()
-        val root = File(outDir).canonicalFile.apply { mkdirs() }
-        try {
-            val parsedError = error_code()
-            val parsed = libtorrent.parse_magnet_uri(source, parsedError)
-            require(parsedError.value() == 0) { parsedError.message().ifBlank { "رابط Magnet غير صالح" } }
-            val hash = InfoHash(parsed.get_info_hashes()).best
-            manager.download(source, root, torrent_flags_t())
-            val deadline = System.currentTimeMillis() + DOWNLOAD_TIMEOUT_MS
-            var handle = manager.find(hash)
-            var selectedPath: File? = null
-            var selectedName = "torrent"
-            var lastPercent = -1.0
+            require(optionId == "torrent") { "خيار تنزيل التورنت غير معروف" }
+            val manager = SessionManager()
+            manager.start()
+            val root = File(outDir).canonicalFile.apply { mkdirs() }
+            var downloadedTorrentFile: File? = null
+            try {
+                val params = if (isMagnet(source)) {
+                    val parseError = error_code()
+                    val parsed = libtorrent.parse_magnet_uri(source, parseError)
+                    require(parseError.value() == 0) {
+                        parseError.message().ifBlank { "رابط Magnet غير صالح" }
+                    }
+                } else {
+                    downloadedTorrentFile = fetchTorrentFile(ctx, source)
+                    libtorrent.load_torrent_file(downloadedTorrentFile!!.absolutePath)
+                }
+                val infoHash = InfoHash(params.getInfo_hashes()).best
+                val torrentInfo = if (isMagnet(source)) null else TorrentInfo(params.ti_ptr())
+                if (torrentInfo != null) require(torrentInfo.isValid()) { "ملف التورنت لا يحتوي على بيانات صالحة" }
 
-            while (System.currentTimeMillis() < deadline) {
-                if (progress.onProgress(-1.0, 0.0)) {
-                    handle?.let { if (it.isValid) it.pause() }
-                    return JSONObject().put("ok", false).put("code", "canceled").put("message", "canceled")
+                if (isMagnet(source)) {
+                    manager.download(source, root, torrent_flags_t())
+                } else {
+                    params.setSave_path(root.absolutePath)
+                    manager.swig().async_add_torrent(params)
                 }
-                if (handle == null || !handle.isValid) {
-                    handle = manager.find(hash)
-                }
-                val current = handle
-                if (current != null && current.isValid) {
-                    val torrent = current.torrentFile()
-                    if (torrent != null && torrent.isValid) {
-                        if (selectedPath == null) {
+
+                val deadline = System.currentTimeMillis() + DOWNLOAD_TIMEOUT_MS
+                var handle: TorrentHandle? = manager.find(infoHash)
+                var selectedPath: File? = null
+                var selectedName = "torrent"
+                var lastPercent = -1.0
+
+                while (System.currentTimeMillis() < deadline) {
+                    if (progress.onProgress(-1.0, 0.0)) {
+                        handle?.let { if (it.isValid) it.pause() }
+                        return JSONObject().put("ok", false).put("code", "canceled").put("message", "canceled")
+                    }
+                    if (handle == null || !handle.isValid) handle = manager.find(infoHash)
+                    val current = handle
+                    if (current != null && current.isValid) {
+                        val torrent = current.torrentFile()
+                        if (torrent != null && torrent.isValid && selectedPath == null) {
                             val index = selectMedia(torrent)
                             val storage = torrent.files()
-                            val name = storage.fileName(index)
+                            selectedName = storage.fileName(index)
                             val priorities = Priority.array(Priority.IGNORE, storage.numFiles())
                             priorities[index] = Priority.DEFAULT
                             current.prioritizeFiles(priorities)
                             selectedPath = File(storage.filePath(index, root.absolutePath)).canonicalFile
                             val rootPrefix = root.path + File.separator
-                            require(selectedPath!!.path.startsWith(rootPrefix)) { "مسار ملف التورنت خارج مجلد التنزيل" }
-                            selectedName = name
+                            require(selectedPath!!.path.startsWith(rootPrefix)) {
+                                "مسار ملف التورنت خارج مجلد التنزيل"
+                            }
                         }
                         val status = current.status(true)
                         val total = status.totalWanted()
                         val done = status.totalWantedDone()
-                        val percent = if (total > 0L) (done.toDouble() * 100.0 / total).coerceIn(0.0, 100.0)
-                                      else (status.progress().toDouble() * 100.0).coerceIn(0.0, 100.0)
+                        val percent = if (total > 0L) {
+                            (done.toDouble() * 100.0 / total).coerceIn(0.0, 100.0)
+                        } else {
+                            (status.progress().toDouble() * 100.0).coerceIn(0.0, 100.0)
+                        }
                         if (percent != lastPercent) {
                             lastPercent = percent
                             if (progress.onProgress(percent, status.downloadRate().toDouble())) {
@@ -122,8 +144,10 @@ object TorrentEngine {
                             }
                         }
                         if (status.isFinished()) {
-                            val file = selectedPath!!
-                            require(file.isFile && file.length() > 0L) { "انتهى التورنت لكن الملف لم يظهر في مجلد التنزيل" }
+                            val file = selectedPath ?: error("لم يتم تحديد ملف وسائط داخل التورنت")
+                            require(file.isFile && file.length() > 0L) {
+                                "انتهى التورنت لكن الملف لم يظهر في مجلد التنزيل"
+                            }
                             return JSONObject()
                                 .put("ok", true)
                                 .put("files", JSONArray().put(file.absolutePath))
@@ -131,19 +155,82 @@ object TorrentEngine {
                                 .put("audio_only", extension(selectedName) in audioExt)
                         }
                     }
+                    Thread.sleep(POLL_MS)
                 }
-                Thread.sleep(POLL_MS)
+                error("انتهت مهلة تنزيل التورنت")
+            } finally {
+                downloadedTorrentFile?.delete()
+                manager.stop()
             }
-            error("انتهت مهلة تنزيل التورنت")
-        } finally {
-            manager.stop()
-        }
-    } catch (e: Exception) {
-        JSONObject().put("ok", false)
-            .put("code", if (safeMessage(e).contains("timeout", true) || safeMessage(e).contains("مهلة")) "network" else "torrent")
-            .put("message", safeMessage(e))
+        } catch (e: Exception) {
+            JSONObject().put("ok", false)
+                .put("code", if (safeMessage(e).contains("timeout", true) || safeMessage(e).contains("مهلة")) "network" else "torrent")
+                .put("message", safeMessage(e))
         }
     }
+
+    private fun loadMetadata(ctx: Context, source: String, manager: SessionManager): TorrentInfo {
+        if (isMagnet(source)) {
+            val temp = File(ctx.cacheDir, "torrent-metadata").apply { mkdirs() }
+            val bytes = manager.fetchMagnet(source, METADATA_TIMEOUT_SECONDS, temp)
+                ?: error("تعذر جلب بيانات التورنت من النظراء أو المتتبعات")
+            require(bytes.size.toLong() in 1L..MAX_TORRENT_BYTES) {
+                "بيانات التورنت غير صالحة أو أكبر من الحد المسموح"
+            }
+            return TorrentInfo(bytes)
+        }
+        val file = fetchTorrentFile(ctx, source)
+        return try {
+            val params = libtorrent.load_torrent_file(file.absolutePath)
+            TorrentInfo(params.ti_ptr()).also {
+                require(it.isValid()) { "ملف التورنت لا يحتوي على بيانات صالحة" }
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    private fun fetchTorrentFile(ctx: Context, source: String): File {
+        val url = URL(source)
+        require(url.protocol == "http" || url.protocol == "https") { "مصدر ملف التورنت يجب أن يكون HTTP أو HTTPS" }
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15000
+            readTimeout = 30000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+        }
+        val target = File(ctx.cacheDir, "torrent-" + System.nanoTime() + ".torrent")
+        try {
+            connection.connect()
+            require(connection.responseCode in 200..299) {
+                "تعذر تنزيل ملف التورنت: HTTP " + connection.responseCode
+            }
+            val length = connection.contentLengthLong
+            require(length <= 0L || length <= MAX_TORRENT_BYTES) { "ملف التورنت أكبر من الحد المسموح" }
+            var total = 0L
+            connection.inputStream.use { input ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        require(total <= MAX_TORRENT_BYTES) { "ملف التورنت أكبر من الحد المسموح" }
+                        output.write(buffer, 0, read)
+                    }
+                }
+            }
+            require(total > 0L) { "ملف التورنت فارغ" }
+            return target
+        } catch (e: Exception) {
+            target.delete()
+            throw e
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun isMagnet(source: String): Boolean = source.trim().startsWith("magnet:?", ignoreCase = true)
 
     private fun selectMedia(info: TorrentInfo): Int {
         val storage = info.files()
@@ -155,13 +242,6 @@ object TorrentEngine {
     }
 
     private fun extension(name: String): String = name.substringAfterLast('.', "").lowercase()
-
-    private fun formatBytes(value: Long): String = when {
-        value >= 1024L * 1024L * 1024L -> String.format("%.2f GB", value / (1024.0 * 1024.0 * 1024.0))
-        value >= 1024L * 1024L -> String.format("%.1f MB", value / (1024.0 * 1024.0))
-        value >= 1024L -> String.format("%.0f KB", value / 1024.0)
-        else -> "$value B"
-    }
 
     private fun safeMessage(error: Throwable): String =
         (error.message ?: error.javaClass.simpleName).replace(Regex("https?://\\S+"), "<link>").take(300)
