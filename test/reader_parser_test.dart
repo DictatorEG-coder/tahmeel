@@ -56,6 +56,24 @@ void main() {
       expect(sections.first.text, contains('Second'));
     });
 
+    test('reads CBZ image pages in natural filename order and ignores non-images', () {
+      final archive = Archive();
+      final png = <int>[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3];
+      archive.addFile(ArchiveFile('chapter/page10.png', png.length, png));
+      archive.addFile(ArchiveFile('chapter/page2.png', png.length, png));
+      archive.addFile(ArchiveFile('chapter/readme.txt', 4, [116, 101, 115, 116]));
+      final bytes = ZipEncoder().encode(archive);
+      final pages = ReaderParser.extractComicPages(bytes);
+      expect(pages.map((page) => page.name), ['chapter/page2.png', 'chapter/page10.png']);
+      expect(pages.first.bytes, png);
+    });
+
+    test('rejects comic archives without supported image pages', () {
+      final archive = Archive();
+      archive.addFile(ArchiveFile('notes.txt', 4, [116, 101, 115, 116]));
+      expect(() => ReaderParser.extractComicPages(ZipEncoder().encode(archive)), throwsFormatException);
+    });
+
     test('rejects unsupported and oversized structured files', () {
       expect(() => ReaderParser.parse('exe', [1]), throwsFormatException);
       expect(
