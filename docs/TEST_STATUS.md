@@ -206,3 +206,13 @@ A CI green build does not establish that the named streaming sites work. Do not 
 - Current source head at the time of this update: 6f7b30c7b8ab2bd04319b39b48f888bc230cc568. No CI result for the router/reader source has been returned.
 - Do not claim the router, PDFium packaging, EPUB/DOCX parser, or Android file picker builds until a new complete CI run passes.
 - No physical-device verification has been completed for the new features.
+
+
+## Latest user test and first reader repair — 2026-12-03
+
+- Device feedback: social links (TikTok, Facebook, YouTube, Instagram, Pinterest) work in the user's test. Ordinary anime/web pages are intermittent; Anime4up succeeded once and then failed. BitTorrent does not work on the user's device. Manga files download but the reader cannot open the generated comic archives.
+- Source finding: the reader accepted PDF/EPUB/DOCX/TXT/Markdown/HTML only. It did not accept CBZ, although the manga pipeline packages chapters as CBZ.
+- Implemented: CBZ and image-only ZIP parser, supported image-signature validation (PNG/JPEG/GIF/WebP/BMP), natural numeric page ordering, bounded archive/page counts and image bytes, scrollable page display with zoom, and explicit reader back navigation.
+- Added tests for natural page order and rejection of archives without supported image pages.
+- Status: source committed on `dictator/stability-feature-foundation`; formatting, Flutter tests, Android compile, CI, and physical-device test are **pending**. Do not install or claim this source is verified until a fresh ARM64 debug artifact is built.
+- Next phases: repair torrent metadata/peer discovery and show/select torrent files; support safe extraction of downloaded ZIP/7Z/TAR/RAR payloads; evaluate aria2/gallery-dl/Streamlink with Android ABI/license checks; implement source-aware clip range downloads and explain when a full transfer is unavoidable.
