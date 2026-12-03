@@ -174,3 +174,10 @@ A CI green build does not establish that the named streaming sites work. Do not 
 - CI run 47069435880 was queued when this note was written. Automated results are pending; no test pass or APK build is claimed here.
 - A physical-device test with the user's failing TikTok, Facebook, YouTube and FaselHD URLs remains mandatory.
 - Backend inventory on this branch: yt-dlp (HLS/DASH through yt-dlp), direct HTTP/HTTPS, BitTorrent/Magnet. Separate aria2 backend: not implemented.
+
+
+## CI follow-up — 2026-12-03
+
+- First run 47069435880: 57 Python tests passed and one diagnostics test failed because the test inherited a fake yt-dlp transport and expected the old runtime label. The production probe tests themselves passed.
+- Isolated the diagnostics test from fake transport state in `tests/python/test_speed.py` (commit `956504016129ba8e52b643ba0edc79f3e30ac0d5`).
+- Follow-up run 47069536755 is in progress. Do not mark the change CI-passed until that run completes.
