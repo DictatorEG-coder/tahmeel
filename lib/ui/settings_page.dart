@@ -30,6 +30,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _store = false;
   bool _checking = false;
   bool _installing = false;
+  String? _updateStatus;
 
   static const _choices = ['best', '720', '480', '360'];
 
@@ -106,18 +107,72 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _checkVersion() async {
     if (_checking) return;
     setState(() => _checking = true);
+    setState(() => _updateStatus = S.checkingUpdates);
     try {
-      // The spin lasts a moment even when the answer is instant, so the tap is seen.
-      final results = await Future.wait([
-        _api.updateInfo(refresh: true),
-        Future<void>.delayed(const Duration(milliseconds: 700)),
-      ]);
-      final u = results.first as Map<String, dynamic>?;
+      final u = await _api.updateInfo(refresh: true);
       if (!mounted) return;
-      setState(() => _newVersion = u?['version'] as String?);
-      _toast(u == null ? S.upToDate : S.newVersion('${u['version']}'));
-    } catch (_) {
-      if (mounted) _toast(S.checkFailed);
+      final status = u?['status'] as String? ?? 'unknown';
+      final version = u?['version'] as String?;
+      switch (status) {
+        case 'update_available':
+          setState(() {
+            _newVersion = version;
+            _updateStatus = version == null ? S.checkFailed : S.newVersion(version);
+          });
+          break;
+        case 'up_to_date':
+          setState(() {
+            _newVersion = null;
+            _updateStatus = S.upToDate;
+          });
+          break;
+        case 'network_error':
+          setState(() {
+            _newVersion = null;
+            _updateStatus = S.updateCheckNetworkError;
+          });
+          break;
+        case 'http_error':
+          setState(() {
+            _newVersion = null;
+            _updateStatus = '${S.updateCheckServerError} (HTTP ${u?['httpCode'] ?? '?'})';
+          });
+          break;
+        case 'unsupported_build':
+          setState(() {
+            _newVersion = null;
+            _updateStatus = S.updateCheckIncompatible;
+          });
+          break;
+        case 'not_published':
+        case 'missing_apk':
+        case 'invalid_version_code':
+        case 'invalid_version':
+        case 'invalid_apk_size':
+        case 'invalid_hash':
+        case 'invalid_url':
+        case 'schema_mismatch':
+        case 'app_mismatch':
+        case 'package_mismatch':
+        case 'invalid_json':
+          setState(() {
+            _newVersion = null;
+            _updateStatus = S.updateCheckInvalidManifest;
+          });
+          break;
+        default:
+          setState(() {
+            _newVersion = null;
+            _updateStatus = S.checkFailed;
+          });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _newVersion = null;
+          _updateStatus = '${S.checkFailed}: ${e.runtimeType}';
+        });
+      }
     } finally {
       if (mounted) setState(() => _checking = false);
     }
@@ -337,30 +392,32 @@ class _SettingsPageState extends State<SettingsPage> {
     padding: const EdgeInsets.fromLTRB(0, 24, 0, 8),
     child: Column(
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_version.isNotEmpty) Text(S.versionLabel(_version), style: TextStyle(color: p.mute, fontSize: 12)),
-            if (!_store)
-              Semantics(
-                button: true,
-                label: S.checkUpdates,
-                child: InkResponse(
-                  onTap: _checkVersion,
-                  radius: 20,
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: _SpinIcon(spinning: _checking, color: p.mute),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        if (_newVersion != null) ...[
-          Text(
-            S.newVersion(_newVersion!),
-            style: TextStyle(color: p.accent, fontSize: 12, fontWeight: FontWeight.w600),
+        if (_version.isNotEmpty)
+          Text(S.versionLabel(_version), style: TextStyle(color: p.mute, fontSize: 12)),
+        if (!_store) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _checking ? null : _checkVersion,
+            icon: _checking
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.system_update_alt_rounded, size: 18),
+            label: Text(_checking ? S.checkingUpdates : S.checkUpdates),
           ),
+          if (_updateStatus != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              _updateStatus!,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: _newVersion != null ? p.accent : p.mute,
+                fontSize: 12,
+                height: 1.4,
+              ),
+            ),
+          ],
+        ],
+        if (_newVersion != null) ...[
+          const SizedBox(height: 4),
           TextButton.icon(
             onPressed: _installing ? null : _installUpdate,
             icon: _installing
@@ -399,38 +456,3 @@ class _SettingsPageState extends State<SettingsPage> {
   );
 }
 
-class _SpinIcon extends StatefulWidget {
-  const _SpinIcon({required this.spinning, required this.color});
-  final bool spinning;
-  final Color color;
-
-  @override
-  State<_SpinIcon> createState() => _SpinIconState();
-}
-
-class _SpinIconState extends State<_SpinIcon> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 800));
-
-  @override
-  void didUpdateWidget(_SpinIcon old) {
-    super.didUpdateWidget(old);
-    if (widget.spinning && !_c.isAnimating) {
-      _c.repeat();
-    } else if (!widget.spinning) {
-      _c.stop();
-      _c.value = 0;
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => RotationTransition(
-    turns: _c,
-    child: Icon(Icons.refresh_rounded, size: 18, color: widget.color),
-  );
-}
