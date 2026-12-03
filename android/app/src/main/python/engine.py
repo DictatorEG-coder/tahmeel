@@ -608,15 +608,35 @@ def _thumb(entry):
     return thumbs[-1].get("url") if thumbs else None
 
 
+def _flatten_playlist_entries(entries, group_title=None, depth=0):
+    """Flatten already-expanded nested season/collection entries without network recursion."""
+    for entry in entries or []:
+        if not entry or not isinstance(entry, dict):
+            continue
+        nested = entry.get("entries")
+        if nested and depth < 3:
+            label = (entry.get("season") or entry.get("season_title") or entry.get("title")
+                     or group_title)
+            yield from _flatten_playlist_entries(nested, label, depth + 1)
+        else:
+            yield entry, group_title
+
+
 def _playlist_payload(url, data, lg):
-    entries = [e for e in (data.get("entries") or []) if e][:_MAX_ITEMS]
+    flattened = list(_flatten_playlist_entries(data.get("entries") or []))
+    entries = flattened[:_MAX_ITEMS]
     items = []
-    for i, e in enumerate(entries, 1):
+    for i, (e, group_title) in enumerate(entries, 1):
         item_url = e.get("webpage_url") or (e.get("url") if str(e.get("url", "")).startswith("http") else None)
         if not item_url or e.get("formats"):
             item_url = f"{url}{_ITEM_MARK}{i}"
-        items.append({"url": item_url, "title": e.get("title") or f"{i}", "duration": e.get("duration"),
-                      "thumbnail": _thumb(e)})
+        items.append({
+            "url": item_url,
+            "title": e.get("title") or f"{i}",
+            "duration": e.get("duration"),
+            "thumbnail": _thumb(e),
+            "groupTitle": group_title,
+        })
     lg.add("playlist", f"{len(items)} items")
     return {
         "ok": True, "type": "playlist", "title": data.get("title") or data.get("id") or "",
