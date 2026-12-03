@@ -169,6 +169,10 @@ class _HomePageState extends State<HomePage> {
         'startMs': start,
         'endMs': end,
       });
+      if (result['code'] == 'canceled') {
+        if (mounted) _showClipMessage('تم إلغاء تنزيل المقطع');
+        return;
+      }
       if (result['ok'] != true) {
         throw EngineFailure(result['code'] as String? ?? 'failed', result['message'] as String? ?? '');
       }
@@ -400,6 +404,14 @@ class _HomePageState extends State<HomePage> {
                 LinearProgressIndicator(value: value > 0 ? value / 100 : null),
                 const SizedBox(height: 4),
                 Text(value > 0 ? '$value%' : 'جارٍ تجهيز المقطع', style: TextStyle(color: p.mute, fontSize: 11)),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => _api.toolCancel(),
+                    icon: const Icon(Icons.close_rounded, size: 16),
+                    label: const Text('إلغاء'),
+                  ),
+                ),
               ],
             ),
           ),
