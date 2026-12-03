@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Row(val id: String, val url: String, val title: String, val optionId: String)
+data class Row(val id: String, val url: String, val title: String, val optionId: String)\ndata class BatchItem(val url: String, val title: String, val thumb: String?, val optionId: String?)
 
 // Single writer for download state. The service keeps running with the UI closed, so Dart only reads.
 class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "downloads.db", null, 6) {
@@ -52,13 +52,16 @@ class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "downloads
     }
 
     // Items get increasing timestamps so the queue (oldest first) follows the playlist order.
-    fun insertBatch(batchId: String, batchTitle: String, optionId: String, items: List<Triple<String, String, String?>>) {
+    fun insertBatch(batchId: String, batchTitle: String, optionId: String, items: List<BatchItem>) {
         val db = writableDatabase
         val base = System.currentTimeMillis()
         db.beginTransaction()
         try {
-            items.forEachIndexed { i, (url, title, thumb) ->
-                insert(java.util.UUID.randomUUID().toString(), url, title, thumb, optionId, batchId, batchTitle, base + i)
+            items.forEachIndexed { i, item ->
+                insert(
+                    java.util.UUID.randomUUID().toString(), item.url, item.title, item.thumb,
+                    item.optionId ?: optionId, batchId, batchTitle, base + i
+                )
             }
             db.setTransactionSuccessful()
         } finally {
