@@ -351,6 +351,7 @@ def _extract_with_embeds(ydl, page_url, lg):
         try:
             data = _single(ydl.extract_info(candidate, download=False))
             if data and (data.get("formats") or data.get("entries")):
+                data["_tahmeel_referer"] = page_url
                 return data
         except Exception as error:
             original_error = error
@@ -627,6 +628,9 @@ def download(url, option_id, out_dir, progress_cb, lg):
                     lg.deadline = None
                 if not item:
                     _cache_put(base, client, data)
+            referer = data.get("_tahmeel_referer")
+            if referer:
+                extra["http_headers"] = {**(extra.get("http_headers") or {}), "Referer": referer}
             return _download_info(data, option_id, out_dir, progress_cb, lg, extra)
         except (_Cancelled, EngineError):
             raise
