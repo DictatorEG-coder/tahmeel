@@ -345,7 +345,10 @@ def _embedded_candidates(page_url, ydl=None):
         if not value or value.startswith(("data:", "javascript:", "blob:")):
             continue
         absolute = urljoin(page_url, value)
-        if urlparse(absolute).scheme not in ("http", "https"):
+        parsed = urlparse(absolute)
+        if parsed.scheme not in ("http", "https"):
+            continue
+        if parsed.path.lower().endswith((".js", ".css")):
             continue
         if absolute not in candidates and absolute != page_url:
             candidates.append(absolute)
