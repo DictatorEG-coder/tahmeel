@@ -261,7 +261,7 @@ def _deadline_check(lg, started):
 
 
 class _EmbedParser(HTMLParser):
-    """Collect player URLs without executing page scripts."""
+    """Collect common HTML player URLs without executing remote page scripts."""
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.urls = []
@@ -269,23 +269,30 @@ class _EmbedParser(HTMLParser):
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
         if tag in ("iframe", "video", "source", "embed"):
-            for key in ("src", "data-src", "data-url"):
+            for key in ("src", "data-src", "data-url", "data-video", "data-embed"):
                 if values.get(key):
                     self.urls.append(values[key])
-        for key in ("data-src", "data-video", "data-embed", "data-url"):
+        if tag == "meta":
+            prop = (values.get("property") or values.get("name") or "").lower()
+            if prop in ("og:video", "og:video:url", "og:video:secure_url", "twitter:player:stream"):
+                if values.get("content"):
+                    self.urls.append(values["content"])
+        for key in ("data-src", "data-video", "data-embed", "data-url", "data-file", "data-hls", "data-dash"):
             value = values.get(key)
             if value and any(token in value.lower() for token in (".m3u8", ".mpd", "http")):
                 self.urls.append(value)
 
 
-def _embedded_candidates(page_url):
-    """Bounded fallback for catalogs whose player is hosted in an iframe."""
+def _embedded_candidates(page_url, ydl=None):
+    """Find bounded iframe, OpenGraph, and common JSON player/manifest URLs."""
     request = urllib.request.Request(page_url, headers={
         "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36",
         "Accept": "text/html,application/xhtml+xml",
     })
     try:
-        with urllib.request.urlopen(request, timeout=_TIMEOUT) as response:
+        opener = getattr(ydl, "urlopen", None)
+        response = opener(request) if opener else urllib.request.urlopen(request, timeout=_TIMEOUT)
+        with response:
             content_type = response.headers.get("Content-Type", "").lower()
             if content_type and "html" not in content_type:
                 return []
@@ -298,8 +305,20 @@ def _embedded_candidates(page_url):
         parser.feed(page)
     except Exception:
         pass
+
+    # Catalog players commonly store media URLs in JSON-like player properties.
+    decoded = html.unescape(page)
+    decoded = re.sub(r"\\u002[fF]", "/", decoded)
+    decoded = re.sub(r"\\u003[aA]", ":", decoded)
+    decoded = re.sub(r"\\u0026", "&", decoded, flags=re.I)
+    decoded = decoded.replace("\\/", "/")
+    values = list(parser.urls)
+    manifest_pattern = r"""(?:https?:)?//[^\s"'<>\\]+?\.(?:m3u8|mpd)(?:\?[^\s"'<>\\]*)?"""
+    values.extend(re.findall(manifest_pattern, decoded, re.I))
+    keyed_pattern = r"""(?i)["'](?:file|src|source|url|hls|dash|playlist|manifest)["']\s*:\s*["']([^"']{8,2048})["']"""
+    values.extend(re.findall(keyed_pattern, decoded))
     candidates = []
-    for value in parser.urls:
+    for value in values:
         value = html.unescape(str(value)).replace("\\/", "/").strip().strip(chr(34) + chr(39))
         if not value or value.startswith(("data:", "javascript:", "blob:")):
             continue
@@ -308,20 +327,13 @@ def _embedded_candidates(page_url):
             continue
         if absolute not in candidates and absolute != page_url:
             candidates.append(absolute)
-        if len(candidates) >= 8:
+        if len(candidates) >= 12:
             break
-    manifest_pattern = r'https?://[^\s"<>]+?\.(?:m3u8|mpd)(?:\?[^\s"<>]*)?'
-    for match in re.findall(manifest_pattern, page, re.I):
-        candidate = html.unescape(match).replace("\\/", "/")
-        if candidate not in candidates:
-            candidates.append(candidate)
-        if len(candidates) >= 8:
-            break
-    return candidates[:8]
+    return candidates[:12]
 
 
 def _extract_with_embeds(ydl, page_url, lg):
-    """Try the page, then a small number of embedded player URLs."""
+    """Try the page, then a bounded set of player URLs with the catalog as Referer."""
     original_error = None
     try:
         data = ydl.extract_info(page_url, download=False)
@@ -329,14 +341,25 @@ def _extract_with_embeds(ydl, page_url, lg):
             return data
     except Exception as error:
         original_error = error
-    for index, candidate in enumerate(_embedded_candidates(page_url), 1):
+    for index, candidate in enumerate(_embedded_candidates(page_url, ydl), 1):
         lg.add("attempt", f"embedded player candidate {index}")
+        params = getattr(ydl, "params", None)
+        previous = None
+        if isinstance(params, dict):
+            previous = dict(params.get("http_headers") or {})
+            params["http_headers"] = {**previous, "Referer": page_url}
         try:
             data = _single(ydl.extract_info(candidate, download=False))
             if data and (data.get("formats") or data.get("entries")):
                 return data
         except Exception as error:
             original_error = error
+        finally:
+            if isinstance(params, dict):
+                if previous:
+                    params["http_headers"] = previous
+                else:
+                    params.pop("http_headers", None)
     if original_error:
         raise original_error
     raise EngineError("extractor", "page has no supported downloadable player")
