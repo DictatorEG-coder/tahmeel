@@ -17,8 +17,8 @@ Last reviewed: 2026-12-03
 | Native HTTP engine | Direct files, documents, images, byte-range continuation | Already implemented in Kotlin | Keep; improve segmented transfers only after range/ETag correctness tests |
 | libtorrent4j | Magnet and .torrent, peer discovery, torrent file selection | Existing ARM64 Maven artifacts and adapter | Keep; repair current failure and add multi-file selection/resume |
 | aria2 | Multi-connection HTTP(S), FTP/SFTP, BitTorrent, Metalink, selective torrent files | Upstream documents Android use and provides a cross-compile path; app still needs a verified ARM64 executable, process lifecycle, RPC security, and GPL-2.0 compliance | Highest-priority candidate; do not ship until binary provenance, ABI, checksum, license notices/source obligations, and on-device tests are verified |
-| gallery-dl | Image galleries and supported manga/comic sites | Python project; Android dependency and extractor behavior still need Chaquopy validation | Prototype as an optional gallery adapter; compare with existing bounded image parser before adding package |
-| Streamlink | Live-stream site plugins and direct stream capture | Python CLI; live focus and limited VOD coverage; dependency/Android tests pending | Optional fallback for live streams only; not a replacement for yt-dlp |
+| gallery-dl | Image galleries and supported manga/comic sites | Python + Requests; Android/Chaquopy validation still needed; GPL-2.0-only license | Strong gallery coverage candidate, but same GPL distribution concern; prototype only in an isolated test branch until license review |
+| Streamlink | Live-stream site plugins and direct stream capture | Python CLI; BSD-2-Clause; plugin list is live-focused and VOD coverage is limited; Android dependencies/tests pending | Best low-friction optional fallback from a license perspective; integrate only for sources it supports that yt-dlp cannot extract |
 | Media3 Transformer | Local trim, transcode, and export using device codecs | Already included as Android libraries | Keep for local media processing; verify whether the desired clip can be cut without downloading the whole source |
 | FFmpeg | Container/codec probing, exact clipping, muxing and broad media conversion | Requires a carefully built Android ARM64 distribution and codec matrix | Do not bundle an arbitrary static binary; review LGPL/GPL configuration, source notices, binary size, and codec support first |
 
@@ -50,6 +50,17 @@ Last reviewed: 2026-12-03
 - Use Media3/FFmpeg processing only when required; distinguish fast keyframe-aligned cuts from exact re-encoded cuts.
 - Clearly report when the source forces a full download or when exact cuts require extra data.
 - Never imply that every site permits partial download.
+
+## Upstream references and license notes
+
+- [aria2 official project](https://aria2.github.io/) documents HTTP/HTTPS, FTP, SFTP, BitTorrent, Metalink, multi-connection downloads, DHT/PEX, Magnet, and selective torrent downloads. [Android build notes](https://github.com/aria2/aria2/blob/master/README.android) are a starting point, not proof of a maintained app-ready ARM64 binary.
+- [aria2 source repository](https://github.com/aria2/aria2) identifies GPL-2.0. Review the exact license text and distribution obligations before bundling.
+- [gallery-dl project](https://github.com/mikf/gallery-dl) supports image galleries and manga-related extractors, but its published license is GPL-2.0-only; active development has moved to Codeberg.
+- [Streamlink plugin documentation](https://streamlink.github.io/plugins.html) confirms a plugin catalogue with a primary focus on live streams and limited VOD support. The [project license](https://github.com/streamlink/streamlink/blob/master/LICENSE) is BSD-2-Clause.
+- [yt-dlp supported-sites catalogue](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md) explicitly warns that a listed extractor is not a guarantee and an unlisted site may still work through generic/embed extraction.
+- [FFmpeg licensing guidance](https://ffmpeg.org/legal.html) explains the LGPL baseline and optional GPL components. The current app uses Media3 Transformer; do not add an arbitrary prebuilt FFmpeg binary without a component-level license/codec audit.
+
+The repository currently declares MIT. A GPL-2.0-only dependency or bundled executable must not be added until distribution compatibility and source/notice obligations are resolved. Streamlink's BSD-2-Clause license is simpler but does not itself guarantee Android dependency compatibility.
 
 ## Verification gates
 
