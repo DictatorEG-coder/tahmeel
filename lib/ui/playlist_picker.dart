@@ -124,7 +124,7 @@ class PlaylistPicker extends StatelessWidget {
                 Expanded(
                   child: Text(group, style: TextStyle(color: p.text, fontWeight: FontWeight.w600, fontSize: 13)),
                 ),
-                Text('\$count/\${indices.length}', style: TextStyle(color: p.mute, fontSize: 11.5)),
+                Text('$count/${indices.length}', style: TextStyle(color: p.mute, fontSize: 11.5)),
               ],
             ),
           ),
