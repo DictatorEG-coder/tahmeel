@@ -540,7 +540,7 @@ def info(url, lg):
         lg.deadline = time.monotonic() + _EXTRACT_BUDGET
         try:
             with yt_dlp.YoutubeDL(_opts(extra, lg)) as ydl:
-                data = ydl.extract_info(base, download=False)
+                data = _extract_with_embeds(ydl, base, lg)
         finally:
             lg.deadline = None
         if not item and data.get("_type") != "playlist" and data.get("formats"):
@@ -599,7 +599,7 @@ def download(url, option_id, out_dir, progress_cb, lg):
                 lg.deadline = started + _EXTRACT_BUDGET
                 try:
                     with yt_dlp.YoutubeDL(_opts({"skip_download": True, **extra}, lg)) as probe:
-                        data = _single(probe.extract_info(base, download=False))
+                        data = _single(_extract_with_embeds(probe, base, lg))
                 finally:
                     lg.deadline = None
                 if not item:
