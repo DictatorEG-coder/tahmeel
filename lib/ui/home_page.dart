@@ -173,7 +173,7 @@ class _HomePageState extends State<HomePage> {
         throw EngineFailure(result['code'] as String? ?? 'failed', result['message'] as String? ?? '');
       }
       if (!mounted) return;
-      _showClipMessage('تم حفظ المقطع: \${result['name'] ?? 'video_clip.mp4'}');
+      _showClipMessage('تم حفظ المقطع: ${result['name'] ?? 'video_clip.mp4'}');
     } catch (error) {
       if (mounted) _showClipMessage('تعذر تنزيل المقطع: $error');
     } finally {
