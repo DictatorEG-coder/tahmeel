@@ -31,7 +31,14 @@ QualityOption pickQuality(List<QualityOption> options, String? pref) {
       if (o.quality > 0 && o.quality <= limit) return o;
     }
   }
-  return videos.isNotEmpty ? videos.first : options.first;
+  // A first-run default of the highest available resolution can create huge files
+  // and make a normal phone appear stalled. Prefer a practical 720p default.
+  for (final target in [720, 480]) {
+    for (final o in videos) {
+      if (o.quality > 0 && o.quality <= target) return o;
+    }
+  }
+  return videos.isNotEmpty ? videos.last : options.first;
 }
 
 class QualityChip extends StatelessWidget {
