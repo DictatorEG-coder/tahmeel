@@ -37,4 +37,14 @@ void main() {
     expect(qualityLabel(const QualityOption(id: 'best', kind: 'video', quality: 0, label: 'best')), 'الأعلى');
     expect(qualityLabel(video('q720', 720)), '720ᴘ');
   });
+  test('extracts Magnet links', () {
+    const magnet = 'magnet:?xt=urn:btih:0123456789012345678901234567890123456789&dn=episode';
+    expect(extractUrl('download this $magnet now'), magnet);
+  });
+
+  test('extracts Magnet links case-insensitively', () {
+    const magnet = 'MAGNET:?xt=urn:btih:0123456789012345678901234567890123456789';
+    expect(extractUrl(magnet), magnet);
+  });
+
 }
