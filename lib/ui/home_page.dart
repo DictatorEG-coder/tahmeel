@@ -107,7 +107,7 @@ class _HomePageState extends State<HomePage> {
       setState(() {
         _info = info;
         _selected = pickQuality(info.options, pref);
-        _picked = {for (var i = 0; i < info.items.length; i++) i};
+        _picked = info.isTorrent ? {if (info.items.isNotEmpty) 0} : {for (var i = 0; i < info.items.length; i++) i};
         _loading = false;
       });
     } on EngineFailure catch (e) {
