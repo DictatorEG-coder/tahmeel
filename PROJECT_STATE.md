@@ -305,3 +305,14 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Latest CI run for source commit `ee1d9712e0ac6cbec10acbfac9a619749324ccd5`: Python tests, Dart format, Flutter analyze, and Flutter tests succeeded. Android ARM64 build is still in progress; no new APK/artifact has been confirmed.
 - PR #16 remains draft and unmerged. No Release is published. Physical-device testing for all newly added features is pending.
 - Remaining: Android build result/artifact; verify torrent peer discovery and resume; safe archive extraction; expand clip extraction to yt-dlp/HLS/DASH where feasible; test real anime/web URLs; evaluate optional Streamlink integration and license-safe alternatives to GPL-only aria2/gallery-dl.
+
+
+## Open-with reader and toolbar behavior — 2026-12-03
+
+- Added Android ACTION_VIEW MIME registrations for CBZ and ZIP comic archives.
+- MainActivity imports incoming content URIs into app-private reader storage with a 50 MiB compressed-file limit and sanitized file names; it forwards the imported path through the Flutter method channel.
+- The app routes the incoming archive to the Reader tab and opens it through the existing CBZ/image-only ZIP parser. Unsupported ZIP contents continue to be rejected by the parser.
+- Reader controls now collapse during reverse user scrolling and reappear when the reader area is tapped or the user scrolls forward. Back-to-library remains in the collapsible toolbar.
+- Source changes are committed to the existing draft PR branch. CI and Android intent/device verification are pending; do not mark this feature device-verified.
+- Release signing continues to use the four existing Tahmeel repository Actions secrets. No signing material was generated or changed in this work.
+- Central `Dictator-Updates/apps/tahmeel/stable.json` remains unpublished until a signed APK, version, package identity, SHA-256, and upgrade path are verified. Cross-repository publication still needs a narrowly scoped write credential; the app repository's default `GITHUB_TOKEN` cannot write to the separate central repository.
