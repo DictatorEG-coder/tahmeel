@@ -142,3 +142,11 @@ A CI green build does not establish that the named streaming sites work. Do not 
 - Collection selection, gallery chapters (manga/comics), and public PDF/EPUB/document paths are approved but not implemented or tested yet.
 - Success requires a completed, non-empty, validated output that plays/opens on device; a detected iframe/manifest or green CI alone is insufficient.
 - Next verification work: inspect each supplied URL's extraction path and exact failure stage, then add targeted fixtures and Android tests. No site is marked confirmed by this specification update.
+
+
+## Nested player extraction — 2026-12-03
+
+- Implemented bounded recursive iframe/player traversal, per-hop Referer propagation, and rejection of local/private IP targets in `engine.py`.
+- Added fixture-based tests for two nested player hops, correct immediate-parent Referer, and URL safety. Existing extraction fallback test now stubs the candidate-record interface.
+- Test execution status: **pending**. GitHub Actions has not yet returned a workflow run for the latest branch commits. No Python/Flutter/Android pass is claimed for this change.
+- Physical-device verification remains required; nested discovery is a generic improvement, not proof that Anime4up, EgyBest, FaselHD, Stardima, or any supplied host link downloads successfully.
