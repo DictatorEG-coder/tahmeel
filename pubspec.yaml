@@ -11,6 +11,10 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  archive: ^4.7.1
+  file_picker: ^13.4.1
+  pdfrx: ^2.4.8
+  xml: ^6.6.1
 
 dev_dependencies:
   flutter_test:
