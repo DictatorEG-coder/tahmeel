@@ -1,11 +1,11 @@
 class S {
   static const appName = 'تحميل';
-  static const pasteHint = 'الصق رابط الفيديو';
+  static const pasteHint = 'الصق رابط المحتوى';
   static const paste = 'لصق';
   static const download = 'حمّل';
   static const audioOnly = 'صوت فقط';
   static const waitPrayer = 'صلِّ على النبي وأنت تنتظر';
-  static const checking = 'جارٍ تجهيز الفيديو...';
+  static const checking = 'جارٍ تجهيز المحتوى...';
   static const started = 'بدأ التحميل';
   static const home = 'الرئيسية';
   static const downloads = 'التحميلات';
@@ -14,7 +14,7 @@ class S {
   static const running = 'يعمل';
   static const done = 'انتهى';
   static const emptyDownloads = 'لا توجد تحميلات بعد';
-  static const emptyHint = 'شارك رابط فيديو مع «تحميل» أو الصقه في الصفحة الرئيسية';
+  static const emptyHint = 'شارك رابط محتوى مع «تحميل» أو الصقه في الصفحة الرئيسية';
   static const savedToGallery = 'تم الحفظ في المعرض';
   static const waiting = 'في الانتظار';
   static const canceled = 'أُلغي';
