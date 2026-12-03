@@ -6,6 +6,7 @@ to parse one shape: {"ok": true, ...} or {"ok": false, "code": ..., "message": .
 import hashlib
 import html
 import importlib
+import ipaddress
 import json
 import os
 import re
@@ -286,79 +287,128 @@ class _EmbedParser(HTMLParser):
                 self.urls.append(value)
 
 
-def _embedded_candidates(page_url, ydl=None):
-    """Find bounded iframe, OpenGraph, and common JSON player/manifest URLs."""
-    request = urllib.request.Request(page_url, headers={
-        "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36",
-        "Accept": "text/html,application/xhtml+xml",
-    })
+def _candidate_url(base_url, value):
+    """Resolve a candidate and reject non-web, local, or private-network destinations."""
+    value = html.unescape(str(value)).replace("\\/", "/").strip().strip(chr(34) + chr(39))
+    if not value or value.startswith(("data:", "javascript:", "blob:")):
+        return None
+    absolute = urljoin(base_url, value)
+    parsed = urlparse(absolute)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return None
+    host = parsed.hostname.rstrip(".").lower()
+    if host in ("localhost",) or host.endswith((".localhost", ".local", ".internal")):
+        return None
     try:
-        opener = getattr(ydl, "urlopen", None)
-        response = opener(request) if opener else urllib.request.urlopen(request, timeout=_TIMEOUT)
-        with response:
-            content_type = response.headers.get("Content-Type", "").lower()
-            if content_type and "html" not in content_type:
-                return []
-            raw = response.read(2 * 1024 * 1024)
-    except Exception:
-        return []
-    page = raw.decode("utf-8", errors="replace")
-    parser = _EmbedParser()
-    try:
-        parser.feed(page)
-    except Exception:
+        address = ipaddress.ip_address(host)
+        if not address.is_global:
+            return None
+    except ValueError:
         pass
+    if parsed.path.lower().endswith((".js", ".css")):
+        return None
+    return absolute
 
-    # Catalog players commonly store media URLs in JSON-like player properties.
-    decoded = html.unescape(page)
-    decoded = re.sub(r"\\u002[fF]", "/", decoded)
-    decoded = re.sub(r"\\u003[aA]", ":", decoded)
-    decoded = re.sub(r"\\u0026", "&", decoded, flags=re.I)
-    decoded = decoded.replace("\\/", "/")
-    script_texts = []
-    # Some catalogs populate their player list from a same-origin JS bundle after page load.
-    # Inspect only a few bounded, same-host scripts; never execute them or follow arbitrary hosts.
-    page_host = (urlparse(page_url).hostname or "").lower()
+
+def _candidate_is_media(url):
+    path = urlparse(url).path.lower()
+    return path.endswith((
+        ".m3u8", ".mpd", ".mp4", ".m4v", ".mov", ".webm",
+        ".mkv", ".mp3", ".m4a", ".aac", ".ogg", ".opus",
+    ))
+
+
+def _embedded_candidate_records(page_url, ydl=None):
+    """Discover a bounded graph of nested player pages and media URLs.
+
+    At most five HTML pages, four same-origin scripts per page, 2 MiB per page,
+    1 MiB per script, and twelve candidate URLs are inspected. Scripts are never
+    executed. Each result carries the immediate parent URL for Referer propagation.
+    """
+    queue = [(page_url, None, 0)]
+    visited = set()
+    records = []
+    seen_candidates = set()
     opener = getattr(ydl, "urlopen", None)
-    for script_src in parser.scripts[:4]:
-        script_url = urljoin(page_url, script_src)
-        parsed_script = urlparse(script_url)
-        if parsed_script.scheme not in ("http", "https") or (parsed_script.hostname or "").lower() != page_host:
+
+    while queue and len(visited) < 5 and len(records) < 12:
+        current_url, parent_url, depth = queue.pop(0)
+        if current_url in visited:
             continue
+        visited.add(current_url)
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml",
+        }
+        if parent_url:
+            headers["Referer"] = parent_url
+        request = urllib.request.Request(current_url, headers=headers)
         try:
-            script_request = urllib.request.Request(script_url, headers={"Referer": page_url})
-            response = opener(script_request) if opener else urllib.request.urlopen(script_request, timeout=_TIMEOUT)
+            response = opener(request) if opener else urllib.request.urlopen(request, timeout=_TIMEOUT)
             with response:
-                script_texts.append(response.read(1024 * 1024).decode("utf-8", errors="replace"))
+                content_type = response.headers.get("Content-Type", "").lower()
+                if content_type and "html" not in content_type:
+                    continue
+                raw = response.read(2 * 1024 * 1024)
         except Exception:
             continue
-    searchable = decoded + "\n" + "\n".join(script_texts)
-    searchable = searchable.replace("\\/", "/")
-    values = list(parser.urls)
-    manifest_pattern = r"""(?:https?:)?//[^\s"'<>\\]+?\.(?:m3u8|mpd)(?:\?[^\s"'<>\\]*)?"""
-    values.extend(re.findall(manifest_pattern, searchable, re.I))
-    keyed_pattern = r"""(?i)\b(?:file|src|source|url|hls|dash|playlist|manifest)\b\s*["']?\s*[:=]\s*["']([^"']{8,2048})["']"""
-    values.extend(re.findall(keyed_pattern, searchable))
-    candidates = []
-    for value in values:
-        value = html.unescape(str(value)).replace("\\/", "/").strip().strip(chr(34) + chr(39))
-        if not value or value.startswith(("data:", "javascript:", "blob:")):
-            continue
-        absolute = urljoin(page_url, value)
-        parsed = urlparse(absolute)
-        if parsed.scheme not in ("http", "https"):
-            continue
-        if parsed.path.lower().endswith((".js", ".css")):
-            continue
-        if absolute not in candidates and absolute != page_url:
-            candidates.append(absolute)
-        if len(candidates) >= 12:
-            break
-    return candidates[:12]
 
+        page = raw.decode("utf-8", errors="replace")
+        parser = _EmbedParser()
+        try:
+            parser.feed(page)
+        except Exception:
+            pass
+
+        decoded = html.unescape(page)
+        decoded = re.sub(r"\\u002[fF]", "/", decoded)
+        decoded = re.sub(r"\\u003[aA]", ":", decoded)
+        decoded = re.sub(r"\\u0026", "&", decoded, flags=re.I)
+        decoded = decoded.replace("\\/", "/")
+
+        script_texts = []
+        page_host = (urlparse(current_url).hostname or "").lower()
+        for script_src in parser.scripts[:4]:
+            script_url = _candidate_url(current_url, script_src)
+            if not script_url:
+                continue
+            parsed_script = urlparse(script_url)
+            if (parsed_script.hostname or "").lower() != page_host:
+                continue
+            script_request = urllib.request.Request(script_url, headers={"Referer": current_url})
+            try:
+                response = opener(script_request) if opener else urllib.request.urlopen(script_request, timeout=_TIMEOUT)
+                with response:
+                    script_texts.append(response.read(1024 * 1024).decode("utf-8", errors="replace"))
+            except Exception:
+                continue
+
+        searchable = (decoded + "\n" + "\n".join(script_texts)).replace("\\/", "/")
+        values = list(parser.urls)
+        manifest_pattern = r"""(?:https?:)?//[^\s"'<>\\]+?\.(?:m3u8|mpd)(?:\?[^\s"'<>\\]*)?"""
+        values.extend(re.findall(manifest_pattern, searchable, re.I))
+        keyed_pattern = r"""(?i)\b(?:file|src|source|url|hls|dash|playlist|manifest)\b\s*["']?\s*[:=]\s*["']([^"']{8,2048})["']"""
+        values.extend(re.findall(keyed_pattern, searchable))
+
+        for value in values:
+            candidate = _candidate_url(current_url, value)
+            if not candidate or candidate == current_url or candidate in seen_candidates:
+                continue
+            seen_candidates.add(candidate)
+            records.append({"url": candidate, "referer": current_url})
+            if len(records) >= 12:
+                break
+            if depth < 2 and not _candidate_is_media(candidate):
+                queue.append((candidate, current_url, depth + 1))
+    return records[:12]
+
+
+def _embedded_candidates(page_url, ydl=None):
+    """Compatibility helper returning only candidate URLs."""
+    return [item["url"] for item in _embedded_candidate_records(page_url, ydl)]
 
 def _extract_with_embeds(ydl, page_url, lg):
-    """Try the page, then a bounded set of player URLs with the catalog as Referer."""
+    """Try the page, then a bounded nested-player graph with per-hop Referer headers."""
     original_error = None
     try:
         data = ydl.extract_info(page_url, download=False)
@@ -366,17 +416,20 @@ def _extract_with_embeds(ydl, page_url, lg):
             return data
     except Exception as error:
         original_error = error
-    for index, candidate in enumerate(_embedded_candidates(page_url, ydl), 1):
+
+    for index, record in enumerate(_embedded_candidate_records(page_url, ydl), 1):
+        candidate = record["url"]
+        referer = record["referer"] or page_url
         lg.add("attempt", f"embedded player candidate {index}")
         params = getattr(ydl, "params", None)
         previous = None
         if isinstance(params, dict):
             previous = dict(params.get("http_headers") or {})
-            params["http_headers"] = {**previous, "Referer": page_url}
+            params["http_headers"] = {**previous, "Referer": referer}
         try:
             data = _single(ydl.extract_info(candidate, download=False))
             if data and (data.get("formats") or data.get("entries")):
-                data["_tahmeel_referer"] = page_url
+                data["_tahmeel_referer"] = referer
                 return data
         except Exception as error:
             original_error = error
