@@ -36,9 +36,11 @@ void main() {
     final item = PlaylistItem.fromJson({
       'url': 'https://site.test/s1/e1',
       'title': 'Episode 1',
-      'groupTitle': 'Season 1',\n      'optionId': 'torrent:4',
+      'groupTitle': 'Season 1',
+      'optionId': 'torrent:4',
     });
-    expect(item.groupTitle, 'Season 1');\n    expect(item.optionId, 'torrent:4');
+    expect(item.groupTitle, 'Season 1');
+    expect(item.optionId, 'torrent:4');
   });
 
   test('qualityLabel names ranked options without a size', () {
