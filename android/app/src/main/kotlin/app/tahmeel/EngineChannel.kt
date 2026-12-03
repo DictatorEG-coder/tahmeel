@@ -110,7 +110,12 @@ class EngineChannel(
             "enqueueBatch" -> background(result) {
                 val batchId = UUID.randomUUID().toString()
                 val items = call.argument<List<Map<String, Any?>>>("items")!!.map {
-                    Triple(it["url"] as String, it["title"] as? String ?: "", it["thumb"] as? String)
+                    BatchItem(
+                        url = it["url"] as String,
+                        title = it["title"] as? String ?: "",
+                        thumb = it["thumb"] as? String,
+                        optionId = it["optionId"] as? String,
+                    )
                 }
                 store.insertBatch(batchId, call.argument<String>("title") ?: "", call.argument<String>("optionId")!!, items)
                 DownloadService.start(ctx)
