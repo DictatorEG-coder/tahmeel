@@ -287,7 +287,7 @@ class _EmbedParser(HTMLParser):
                 self.urls.append(value)
 
 
-def _candidate_url(base_url, value):
+def _candidate_url(base_url, value, allow_assets=False):
     """Resolve a candidate and reject non-web, local, or private-network destinations."""
     value = html.unescape(str(value)).replace("\\/", "/").strip().strip(chr(34) + chr(39))
     if not value or value.startswith(("data:", "javascript:", "blob:")):
@@ -305,7 +305,7 @@ def _candidate_url(base_url, value):
             return None
     except ValueError:
         pass
-    if parsed.path.lower().endswith((".js", ".css")):
+    if not allow_assets and parsed.path.lower().endswith((".js", ".css")):
         return None
     return absolute
 
@@ -369,7 +369,7 @@ def _embedded_candidate_records(page_url, ydl=None):
         script_texts = []
         page_host = (urlparse(current_url).hostname or "").lower()
         for script_src in parser.scripts[:4]:
-            script_url = _candidate_url(current_url, script_src)
+            script_url = _candidate_url(current_url, script_src, allow_assets=True)
             if not script_url:
                 continue
             parsed_script = urlparse(script_url)
