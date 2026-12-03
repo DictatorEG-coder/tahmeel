@@ -82,14 +82,6 @@ object HttpDownloadEngine {
             var lastAt = System.nanoTime()
             var lastBytes = downloaded
             connection.inputStream.use { input ->
-                partial.outputStream().buffered().use { outputStream ->
-                    if (append) {
-                        // outputStream is append-only only when opened through FileOutputStream below.
-                    }
-                }
-            }
-            // Stream with explicit append/truncate mode.
-            connection.inputStream.use { input ->
                 java.io.FileOutputStream(partial, append).buffered().use { out ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
