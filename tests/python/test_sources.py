@@ -94,3 +94,23 @@ def test_embedded_candidates_finds_escaped_json_manifest(monkeypatch):
     assert engine._embedded_candidates("https://catalog.test/watch/1") == [
         "https://cdn.test/episode.m3u8?token=abc"
     ]
+
+
+def test_embedded_candidates_finds_javascript_player_file_assignment(monkeypatch):
+    class Headers:
+        def get(self, key, default=""):
+            return "text/html"
+
+    class Response:
+        headers = Headers()
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def read(self, limit):
+            return b'<script>player = {file: "https://cdn.test/movie.m3u8"};</script>'
+
+    monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *a, **k: Response())
+    assert engine._embedded_candidates("https://catalog.test/watch/1") == [
+        "https://cdn.test/movie.m3u8"
+    ]
