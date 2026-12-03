@@ -13,7 +13,8 @@ import java.util.Locale
 object HttpDownloadEngine {
     private val video = setOf("mp4", "m4v", "mkv", "webm", "mov", "avi", "3gp", "ts")
     private val audio = setOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "opus")
-    private val known = video + audio
+    private val documents = setOf("pdf", "epub")
+    private val known = video + audio + documents
 
     fun accepts(source: String): Boolean {
         val uri = runCatching { URL(source.trim()) }.getOrNull() ?: return false
@@ -27,7 +28,11 @@ object HttpDownloadEngine {
         val metadata = metadata(url)
         val name = metadata.first
         val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        val kind = if (ext in audio) "audio" else "video"
+        val kind = when {
+            ext in audio -> "audio"
+            ext in documents -> "document"
+            else -> "video"
+        }
         return JSONObject().put("ok", true).put("type", "single")
             .put("title", name.substringBeforeLast('.', name))
             .put("site", "HTTP").put("thumbnail", JSONObject.NULL)
