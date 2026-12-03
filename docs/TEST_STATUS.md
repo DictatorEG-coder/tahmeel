@@ -235,3 +235,12 @@ A CI green build does not establish that the named streaming sites work. Do not 
 - Added exact Content-Range validation, If-Range validators, aggregate progress, cancellation, and fallback to single-stream download if the host rejects or misreports ranges.
 - Existing partial downloads bypass segmentation to preserve the current resume behavior.
 - CI compile and physical-device/server matrix are pending; do not claim faster downloads until tested.
+
+
+## Remote clip download — 2026-12-03
+
+- Added direct HTTP video clip UI with start/end time inputs (MM:SS or HH:MM:SS).
+- Added remote Media3 Transformer clipping and output saving using the existing tool progress/cancel channel.
+- Scope is direct HTTP(S) video URLs only; watch pages, HLS/DASH manifests, and site-specific extraction remain pending.
+- Bandwidth savings are source-dependent: the source must support seeking/range requests for Media3 to avoid fetching unnecessary data.
+- Dart formatting/analyze/tests and Android ARM64 compile for the newest commits are pending; no device test yet.
