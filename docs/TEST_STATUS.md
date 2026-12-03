@@ -254,3 +254,12 @@ A CI green build does not establish that the named streaming sites work. Do not 
 - Native HTTP segmented transfer and direct-video Media3 clip export added.
 - CI run for source commit `ee1d9712e0ac6cbec10acbfac9a619749324ccd5`: Python tests passed; Dart formatting, Flutter analyze, and Flutter tests passed. Android ARM64 build remains in progress; artifact not yet confirmed.
 - Device validation remains pending. No production release.
+
+
+## Open-with reader and toolbar follow-up — 2026-12-03
+
+- Added ACTION_VIEW MIME filters for comic-book ZIP, CBZ, and ordinary ZIP MIME types.
+- Incoming content URIs are copied to app-private storage with a 50 MiB compressed-size cap before the reader receives the path.
+- Added Flutter event routing to switch to Reader and open the imported archive.
+- Reader controls collapse while the user scrolls the document and return on tap or reverse scroll.
+- Automated CI and physical Android intent verification are pending for these changes.
