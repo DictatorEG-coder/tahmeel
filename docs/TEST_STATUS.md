@@ -107,3 +107,14 @@ A CI green build does not establish that the named streaming sites work. Do not 
 - The first compile attempt found a missing return in TorrentEngine.download; corrected in bfff068 and verified by the successful Android build.
 - The artifact is a debug build with the .debug application ID suffix. It is for side-by-side device testing and is not a production release.
 - Physical-device verification of HTTP resume, Magnet/.torrent transfers, and the named anime/movie websites remains pending. No named website is marked confirmed from this CI build alone.
+
+
+## Second device report and reliability pass — 2026-12-03
+
+- User tested the latest prior debug APK: TikTok downloaded successfully, but one video took about 30 minutes; video links from other platforms failed. This is a physical-device observation, not a lab benchmark.
+- Confirmed the default quality selector chose the highest available resolution when no preference was saved. Changed the first-run default to 720p, falling back to 480p, to avoid unexpectedly selecting very large source files. An explicit saved quality preference is still respected.
+- Updated the bundled yt-dlp package from 2026.10.21 to stable 2026.11.23.
+- Updated curl-cffi from 0.16.4b1 to 0.17.0. PyPI publishes a CPython 3.13 Android API 24+ ARM64 wheel for this version; CI installation/build and device runtime must still verify it.
+- Expanded generic page fallback to collect OpenGraph video metadata, common player data attributes, escaped JSON manifest URLs, and pass the catalog page as Referer when trying an embedded player. This does not bypass DRM, login walls, or other access controls.
+- Added regression tests for metadata extraction. Python engine suite passes on source commit 022457e (44 tests); Flutter tests and Android build are still running.
+- The named anime/movie sites are not present in yt-dlp's current official supported-sites catalogue. Generic embedded-player fallback is an attempt path only; none of Anime4Day, Anime Zed, Stardima, FaselHD, EgyBest, or ArabSeed is confirmed working until a real episode URL is tested on the phone.
