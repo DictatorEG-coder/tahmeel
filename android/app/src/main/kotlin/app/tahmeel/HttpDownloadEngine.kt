@@ -251,7 +251,6 @@ object HttpDownloadEngine {
         var lastBytes = 0L
         try {
             while (futures.any { !it.isDone }) {
-                if (progress.onProgress(0.0, 0.0)) throw CancellationException()
                 for (future in futures) {
                     if (future.isDone && !future.isCancelled) {
                         try {
