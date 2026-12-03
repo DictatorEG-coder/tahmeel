@@ -385,3 +385,31 @@ def test_manga_collection_lists_chapters_for_batch_selection(monkeypatch):
     assert [item["title"] for item in result["items"]] == ["Chapter 1", "Chapter 2"]
     assert all(item["groupTitle"] == "Chapters" for item in result["items"])
     assert result["options"][0]["id"] == "cbz"
+
+
+def test_impersonation_probe_uses_yt_dlp_target_validation(monkeypatch):
+    class RejectingYDL:
+        def __init__(self, options):
+            assert options["impersonate"] == "chrome"
+            raise AssertionError('Impersonate target "chrome" is not available')
+
+    monkeypatch.setattr(engine, "_ytdlp", lambda: type("FakeYtDlp", (), {"YoutubeDL": RejectingYDL}))
+    monkeypatch.setattr(engine, "_curl_cffi_state", None)
+    monkeypatch.setattr(engine, "_curl_cffi_error", None)
+    assert engine._curl_cffi_available() is False
+    assert "AssertionError" in engine._curl_cffi_error
+
+
+def test_impersonation_probe_accepts_yt_dlp_supported_target(monkeypatch):
+    class AcceptingYDL:
+        def __init__(self, options):
+            assert options["impersonate"] == "chrome"
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(engine, "_ytdlp", lambda: type("FakeYtDlp", (), {"YoutubeDL": AcceptingYDL}))
+    monkeypatch.setattr(engine, "_curl_cffi_state", None)
+    monkeypatch.setattr(engine, "_curl_cffi_error", None)
+    assert engine._curl_cffi_available() is True
+    assert engine._curl_cffi_error is None
