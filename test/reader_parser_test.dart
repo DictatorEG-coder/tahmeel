@@ -27,7 +27,7 @@ void main() {
         '<w:p><w:r><w:t>Second paragraph</w:t></w:r></w:p></w:body></w:document>',
       );
       archive.addFile(ArchiveFile('word/document.xml', xml.length, xml));
-      final bytes = ZipEncoder().encode(archive)!;
+      final bytes = ZipEncoder().encode(archive);
       final sections = ReaderParser.parse('docx', bytes);
       expect(sections.single.text, contains('First paragraph'));
       expect(sections.single.text, contains('Second paragraph'));
