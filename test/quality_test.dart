@@ -20,6 +20,10 @@ void main() {
 
   group('pickQuality', () {
     final options = [video('q1080', 1080), video('q720', 720), video('q480', 480), audio];
+    test('selects the first listed torrent file by default', () => expect(pickQuality([
+      const QualityOption(id: 'torrent:2', kind: 'file', quality: 0, label: 'episode.mkv'),
+      const QualityOption(id: 'torrent:3', kind: 'archive', quality: 0, label: 'extras.zip'),
+    ], null).id, 'torrent:2'));
     test('defaults to 720p instead of downloading the largest file', () => expect(pickQuality(options, null).id, 'q720'));
     test('falls back to 480p when 720p is unavailable', () => expect(pickQuality([video('q480', 480), audio], null).id, 'q480'));
     test('uses the lowest available video when only qualities exceed 720p', () => expect(pickQuality([video('q1080', 1080), audio], null).id, 'q1080'));
