@@ -313,6 +313,7 @@ The prior branch changes were reviewed before extending them. The branch must no
 - MainActivity imports incoming content URIs into app-private reader storage with a 50 MiB compressed-file limit and sanitized file names; it forwards the imported path through the Flutter method channel.
 - The app routes the incoming archive to the Reader tab and opens it through the existing CBZ/image-only ZIP parser. Unsupported ZIP contents continue to be rejected by the parser.
 - Reader controls now collapse during reverse user scrolling and reappear when the reader area is tapped or the user scrolls forward. Back-to-library remains in the collapsible toolbar.
+- The native channel now queues the incoming path until Flutter confirms that its event handler is ready, preventing a cold-start race where Android could deliver the file before the Reader tab subscribed.
 - Source changes are committed to the existing draft PR branch. CI and Android intent/device verification are pending; do not mark this feature device-verified.
 - Release signing continues to use the four existing Tahmeel repository Actions secrets. No signing material was generated or changed in this work.
 - Central `Dictator-Updates/apps/tahmeel/stable.json` remains unpublished until a signed APK, version, package identity, SHA-256, and upgrade path are verified. Cross-repository publication still needs a narrowly scoped write credential; the app repository's default `GITHUB_TOKEN` cannot write to the separate central repository.
