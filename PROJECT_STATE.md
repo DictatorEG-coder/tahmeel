@@ -259,3 +259,17 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Engine evaluation: yt-dlp, native HTTP, and libtorrent4j remain integrated; aria2 is the highest-priority multi-protocol candidate but must pass ARM64 provenance/license/RPC/cancellation checks; gallery-dl and Streamlink remain optional candidates; Media3 Transformer remains preferred for on-device edits; no arbitrary FFmpeg binary will be bundled.
 - No site support, torrent reliability, clip download, archive extraction, or CBZ reader change is marked device-verified. PR #16 remains draft and unmerged; no release published.
 - Next: run Dart formatting/analyze/tests and Android ARM64 CI; fix any issues before a new device-test APK. Then tackle torrent metadata/file selection and clip-range plumbing in separate testable changes.
+
+
+## Torrent file selection and manga reader implementation — 2026-12-03
+
+- Added torrent metadata preview as selectable file rows using the existing playlist picker. The user can select one, several, or all files (first 200 listed for bounded UI); each queued row carries its own `torrent:<file-index>` selection through Flutter → MethodChannel → SQLite → native libtorrent adapter.
+- Torrent preview now lists arbitrary non-padding files, not only the largest audio/video file. This allows choosing video, audio, archive, subtitle, and other payloads. Each selected item is downloaded as an independent queue row.
+- Added per-item `optionId` to PlaylistItem and batch enqueue/store plumbing while preserving the existing shared-option behavior for ordinary playlists.
+- Added archive MIME mappings for ZIP, 7Z, RAR, TAR, GZIP, BZIP2, and XZ outputs. This only identifies the file type; safe archive extraction is still pending.
+- CBZ reader now parses image-only ZIP/CBZ files, validates image signatures, naturally sorts page numbers, applies count/size limits, and shows scrollable zoomable pages. Reader back arrow returns to the document landing screen.
+- Added tests for CBZ page ordering, invalid image archives, per-item torrent option IDs, and default torrent selection behavior.
+- All changes are committed to the draft PR branch. No new CI result or APK build has been confirmed yet; Android compilation and Flutter checks are pending.
+- Torrent peer/metadata failure is not yet fixed or device-tested. The user has not supplied a magnet or .torrent sample for isolating DHT/tracker/peer behavior.
+- Engine research: aria2 and gallery-dl are GPL-2.0-only, which requires a license/distribution compatibility review against this MIT repository before bundling. Streamlink is BSD-2-Clause and live-stream focused with limited VOD. yt-dlp remains the primary broad extractor; no engine guarantees every site.
+- Remaining: safe archive extraction, clip start/end UI and source-aware partial transfer, aria2 provenance/ARM64 validation, optional Streamlink/gallery-dl prototypes, site-specific regression fixtures, torrent resume/persistence, and physical-device tests.
