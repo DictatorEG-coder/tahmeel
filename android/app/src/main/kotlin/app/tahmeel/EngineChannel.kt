@@ -39,6 +39,8 @@ class EngineChannel(
     private var pendingPick: MethodChannel.Result? = null
     private var pendingMedia: MethodChannel.Result? = null
     private val toolCancel = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var readerReady = false
+    @Volatile private var pendingReaderPath: String? = null
 
     init {
         if (attachEvents) Events.sink = { id -> main.post { channel.invokeMethod("changed", id) } }
@@ -46,6 +48,10 @@ class EngineChannel(
     }
 
     fun push(method: String, arg: Any?) {
+        if (method == "openReaderPath" && !readerReady) {
+            pendingReaderPath = arg as? String
+            return
+        }
         main.post { channel.invokeMethod(method, arg) }
     }
 
@@ -94,6 +100,14 @@ class EngineChannel(
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "readerReady" -> {
+                readerReady = true
+                pendingReaderPath?.let { path ->
+                    pendingReaderPath = null
+                    push("openReaderPath", path)
+                }
+                result.success(true)
+            }
             "importTorrent" -> background(result) {
                 val sourcePath = call.argument<String>("path") ?: error("مسار ملف التورنت غير موجود")
                 val source = File(sourcePath).canonicalFile
