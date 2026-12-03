@@ -124,5 +124,5 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Added `TorrentEngine.kt`: on-device Magnet metadata resolution, one selected largest audio/video file, bounded metadata/download waits, progress/cancellation callback, path containment check, and routing through the existing queue.
 - Routed Magnet links through `PyBridge` to the native engine; regular web URLs continue through yt-dlp.
 - Updated link parsing to recognize Magnet URIs and added Flutter tests.
-- Current torrent scope is Magnet-only and one media file per queue row. .torrent file URLs, multi-file selection, persisted torrent resume across process death, and device testing are still pending.
+- Current torrent scope supports Magnet URIs and direct HTTP(S) .torrent-file URLs, and selects one largest media file per queue row. Multi-file selection, persisted torrent resume across process death, and device testing are still pending.
 - No PR merge or official release. CI compile and device tests must pass before asking the user to install a test APK.
