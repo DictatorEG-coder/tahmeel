@@ -263,3 +263,9 @@ A CI green build does not establish that the named streaming sites work. Do not 
 - Added Flutter event routing to switch to Reader and open the imported archive.
 - Reader controls collapse while the user scrolls the document and return on tap or reverse scroll.
 - Automated CI and physical Android intent verification are pending for these changes.
+
+## Update delivery smoke test — 2026-12-03
+
+- Prepared `1.3.2+8` with one visible Settings → About text change only; release notes identify it as a test update.
+- No runtime download logic, database, permission, signing key, or app identity changes.
+- Verification pending: CI, signed Release APK, central manifest/release publication, and user-side physical-device update/install test. CI success alone does not verify installation.

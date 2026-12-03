@@ -211,7 +211,7 @@ jobs:
               "latestVersion": version,
               "versionCode": int(code),
               "minimumSupportedVersionCode": int(data.get("minimumSupportedVersionCode") or 1),
-              "releaseNotes": "تحسينات الاستقرار وإصلاحات القارئ والتنزيل",
+              "releaseNotes": "تحديث تجريبي بسيط لاختبار وصول التحديثات وتثبيتها",
               "publishedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
               "apk": {"url": url, "sha256": digest, "sizeBytes": int(size)}
           })
