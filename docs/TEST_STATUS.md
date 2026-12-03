@@ -216,3 +216,14 @@ A CI green build does not establish that the named streaming sites work. Do not 
 - Added tests for natural page order and rejection of archives without supported image pages.
 - Status: source committed on `dictator/stability-feature-foundation`; formatting, Flutter tests, Android compile, CI, and physical-device test are **pending**. Do not install or claim this source is verified until a fresh ARM64 debug artifact is built.
 - Next phases: repair torrent metadata/peer discovery and show/select torrent files; support safe extraction of downloaded ZIP/7Z/TAR/RAR payloads; evaluate aria2/gallery-dl/Streamlink with Android ABI/license checks; implement source-aware clip range downloads and explain when a full transfer is unavoidable.
+
+
+## Torrent file selection and CBZ reader follow-up — 2026-12-03
+
+- Source changes now expose torrent contents through the existing playlist selection UI; up to 200 non-padding files are listed, with individual `torrent:<index>` option IDs persisted per queue row. Multi-select queues one task per chosen file.
+- The native torrent engine now downloads the selected file index rather than always selecting the largest media file. Existing `torrent` option remains for legacy queue rows.
+- Archive MIME mappings added for ZIP/7Z/RAR/TAR/GZ/BZ2/XZ; actual archive extraction is not implemented yet.
+- CBZ/image-only ZIP reader and back navigation added, with tests for natural numeric page ordering and rejecting non-image archives.
+- Flutter test added for per-item option ID parsing and torrent selection default.
+- CI, Dart format/analyze/tests, Kotlin compile, Android ARM64 build, and physical-device verification are pending for these latest commits.
+- Torrent's original device failure is still unresolved; file-list selection improves usability but does not fix peer discovery. Exact magnet/.torrent sample and diagnostic are still needed.
