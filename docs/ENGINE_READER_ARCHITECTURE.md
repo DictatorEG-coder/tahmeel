@@ -6,7 +6,7 @@ The Android download queue remains the single source of truth for task state, ca
 
 | Source | First engine | Fallback |
 |---|---|---|
-| Magnet URI / .torrent URL | Native BitTorrent (libtorrent4j) | None; a web page is not a torrent |
+| Magnet URI / .torrent URL | Native BitTorrent (libtorrent4j) with user-selectable file indices | None; a web page is not a torrent |
 | Direct audio/video file URL | Native resumable HTTP | yt-dlp, selecting a compatible audio/video format |
 | Direct PDF / EPUB / image URL | Native HTTP | No format-changing fallback |
 | Watch page / embedded player | yt-dlp extractor | Its bounded iframe/player/manifest discovery path |
@@ -16,6 +16,8 @@ Rules:
 - A canceled task is never retried through another engine.
 - A fallback is attempted only when the next engine can understand the same source.
 - Torrent transfers remain isolated from ordinary web links.
+- Torrent metadata preview now exposes up to 200 non-padding files through the existing playlist picker; each selected file gets a distinct persisted option ID and its own queue row.
+- Multiple selected files currently run as separate queue tasks/sessions. Persisted resume across process death and peer-discovery reliability remain pending.
 - Failure details from both compatible attempts are combined without exposing signed URLs.
 - Existing queue concurrency, private work directories, output validation, and cleanup remain authoritative.
 - All network paths retain finite connection/read budgets and cancellation checks.
