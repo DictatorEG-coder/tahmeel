@@ -117,7 +117,7 @@ class ReaderParser {
       return _xmlText(XmlDocument.parse(source).rootElement);
     } catch (_) {
       return source
-          .replaceAll(RegExp(r'(?is)<(script|style)[^>]*>.*?</\1>'), ' ')
+          .replaceAll(RegExp(r'<(script|style)[^>]*>[\s\S]*?</\1>', caseSensitive: false), ' ')
           .replaceAll(RegExp(r'<[^>]+>'), ' ')
           .replaceAll('&nbsp;', ' ')
           .replaceAll('&amp;', '&')
