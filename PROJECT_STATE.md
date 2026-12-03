@@ -115,3 +115,14 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Fixed the immediate cross-site failure mode on this branch: probe Chrome impersonation once at runtime and only pass `impersonate=chrome` when the probe succeeds. Otherwise yt-dlp uses its default transport instead of failing before extraction. Classify impersonation/curl-cffi failures as runtime errors, not private-video errors.
 - Engine version bumped to 1.4.4. Added regression tests for available/unavailable transport selection and error classification.
 - Next: run Python tests and Android ARM64 CI, install the new APK, and retest the same Facebook, TikTok, and YouTube URLs. This fallback does not prove that each site will permit unauthenticated extraction; access-controlled/private content remains unsupported without authorized access.
+
+
+## Multi-engine expansion — 2026-12-03
+
+- User approved expanding the downloader into a multi-engine system, including BitTorrent.
+- Added MIT-licensed libtorrent4j 2.1.0-39 Java + Android ARM64 dependencies (min Android API 28; app minSdk is 29).
+- Added `TorrentEngine.kt`: on-device Magnet metadata resolution, one selected largest audio/video file, bounded metadata/download waits, progress/cancellation callback, path containment check, and routing through the existing queue.
+- Routed Magnet links through `PyBridge` to the native engine; regular web URLs continue through yt-dlp.
+- Updated link parsing to recognize Magnet URIs and added Flutter tests.
+- Current torrent scope is Magnet-only and one media file per queue row. .torrent file URLs, multi-file selection, persisted torrent resume across process death, and device testing are still pending.
+- No PR merge or official release. CI compile and device tests must pass before asking the user to install a test APK.
