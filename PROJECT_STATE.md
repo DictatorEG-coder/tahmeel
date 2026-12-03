@@ -178,3 +178,13 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Implementation status: specification only at this point. No new runtime feature or site compatibility is claimed. Existing PR #16 remains draft/open/unmerged; no release published.
 - Highest priority: investigate the supplied watch-page URLs against the existing yt-dlp + embedded-player + direct HTTP engines; identify why transfers fail; add fixture-backed adapters only where needed; validate completed files on the Android device.
 - Additional content types must reuse the bounded native queue, cancellation, progress, storage, output validation, and error lifecycle. No DRM/access-control bypass, credentials scraping, or private-server dependency.
+
+
+## Nested player extraction implementation — 2026-12-03
+
+- Added bounded recursive discovery of nested iframe/player pages (maximum five HTML pages, depth two, four same-origin scripts per page, bounded response sizes, twelve candidate URLs).
+- Each discovered candidate records its immediate parent page; extraction applies that parent as the Referer and carries it into the final media download request.
+- Added URL filtering for non-HTTP schemes, localhost, local domains, and private/non-global IP literals. Same-origin player scripts remain eligible for bounded scanning but are not treated as media candidates.
+- Added regression tests for nested player traversal, per-hop Referer propagation, and unsafe URL rejection. Updated the existing embedded-extraction test to the new record interface.
+- Source commits: engine `24ba4b920bac06218e51562ad7b65c1dec8ae928`; tests `aac50dd78128dbfb69625fdf6cd621488ccce05b`.
+- Verification: CI run has not yet appeared for the latest commits; Python tests, Flutter checks, Android build, and physical-device downloads are **pending**. No target site is marked confirmed.
