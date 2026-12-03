@@ -6,6 +6,7 @@ import 'core/theme.dart';
 import 'engine/engine_api.dart';
 import 'ui/downloads_page.dart';
 import 'ui/home_page.dart';
+import 'ui/reader_page.dart';
 import 'ui/settings_page.dart';
 import 'ui/tools_page.dart';
 
@@ -57,6 +58,7 @@ class _ShellState extends State<Shell> {
           const DownloadsPage(),
           const ToolsPage(),
           SettingsPage(active: _index == 3),
+          const ReaderPage(),
         ],
       ),
       bottomNavigationBar: NavigationBarTheme(
@@ -99,6 +101,11 @@ class _ShellState extends State<Shell> {
               icon: Icon(Icons.settings_outlined),
               selectedIcon: Icon(Icons.settings_rounded),
               label: S.settings,
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.menu_book_outlined),
+              selectedIcon: Icon(Icons.menu_book_rounded),
+              label: S.reader,
             ),
           ],
         ),
