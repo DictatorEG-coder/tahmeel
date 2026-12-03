@@ -245,3 +245,17 @@ The prior branch changes were reviewed before extending them. The branch must no
 - The latest source head after these changes is 6f7b30c7b8ab2bd04319b39b48f888bc230cc568. No CI result for this head has been returned yet.
 - Physical-device verification remains pending for HTTP-to-yt-dlp fallback, Magnet/.torrent transfers, PDF, EPUB, DOCX, TXT, Markdown, and HTML. Do not mark these device-verified.
 - Next: obtain a fresh CI run for the current head, resolve any compile/analyzer/test failures, then install a debug artifact and test on the Infinix Smart 8 Android 13 device.
+
+
+## User device feedback — 2026-12-03
+
+- User confirmed TikTok, Facebook, YouTube, Instagram, and Pinterest downloads work in the latest debug APK.
+- User reports ordinary web/anime pages are intermittent: Anime4up succeeded once then failed; other web pages remain unreliable. These are not marked supported.
+- User reports BitTorrent does not work on their device. Native adapter is present but currently only chooses the largest audio/video file; metadata/peer discovery, tracker/DHT behavior, and device diagnostics require repair.
+- Manga chapter downloads produce files, but the reader did not recognize the resulting comic archive. Root cause in the reader path: CBZ was not an accepted format.
+- Implemented on this branch after approval: CBZ/image-only ZIP reader parsing with image signature validation, natural page ordering, bounded page count/size, vertically scrollable image pages, and zoom; added an explicit back arrow from an opened document to the reader landing view.
+- Added parser regression tests for page ordering and invalid image-only archives. These changes are committed to the working branch; CI has not yet verified them and no new APK is available yet.
+- Remaining approved expansion: torrent file-list selection, multi-file torrent downloads, persisted resume, safe extraction of downloaded archive files; site-engine evaluation/integration; clip time-range selection and source-aware partial downloading.
+- Engine evaluation: yt-dlp, native HTTP, and libtorrent4j remain integrated; aria2 is the highest-priority multi-protocol candidate but must pass ARM64 provenance/license/RPC/cancellation checks; gallery-dl and Streamlink remain optional candidates; Media3 Transformer remains preferred for on-device edits; no arbitrary FFmpeg binary will be bundled.
+- No site support, torrent reliability, clip download, archive extraction, or CBZ reader change is marked device-verified. PR #16 remains draft and unmerged; no release published.
+- Next: run Dart formatting/analyze/tests and Android ARM64 CI; fix any issues before a new device-test APK. Then tackle torrent metadata/file selection and clip-range plumbing in separate testable changes.
