@@ -40,11 +40,21 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int _index = 0;
+  StreamSubscription<String>? _readerSubscription;
 
   @override
   void initState() {
     super.initState();
     EngineApi.instance.askNotifications();
+    _readerSubscription = EngineApi.instance.onOpenReaderPath.listen((_) {
+      if (mounted) setState(() => _index = 4);
+    });
+  }
+
+  @override
+  void dispose() {
+    _readerSubscription?.cancel();
+    super.dispose();
   }
 
   @override
