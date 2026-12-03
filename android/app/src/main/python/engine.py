@@ -631,7 +631,7 @@ def _playlist_payload(url, data, lg):
     items = []
     for i, (e, group_title) in enumerate(entries, 1):
         item_url = e.get("webpage_url") or (e.get("url") if str(e.get("url", "")).startswith("http") else None)
-        if not item_url or e.get("formats"):
+        if not item_url:
             item_url = f"{url}{_ITEM_MARK}{i}"
         items.append({
             "url": item_url,
