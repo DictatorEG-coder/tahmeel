@@ -61,10 +61,12 @@ void main() {
       final png = <int>[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3];
       archive.addFile(ArchiveFile('chapter/page10.png', png.length, png));
       archive.addFile(ArchiveFile('chapter/page2.png', png.length, png));
+      final avif = <int>[0, 0, 0, 0, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66];
+      archive.addFile(ArchiveFile('chapter/page3.avif', avif.length, avif));
       archive.addFile(ArchiveFile('chapter/readme.txt', 4, [116, 101, 115, 116]));
       final bytes = ZipEncoder().encode(archive);
       final pages = ReaderParser.extractComicPages(bytes);
-      expect(pages.map((page) => page.name), ['chapter/page2.png', 'chapter/page10.png']);
+      expect(pages.map((page) => page.name), ['chapter/page2.png', 'chapter/page3.avif', 'chapter/page10.png']);
       expect(pages.first.bytes, png);
     });
 
