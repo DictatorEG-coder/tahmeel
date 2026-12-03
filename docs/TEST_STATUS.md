@@ -227,3 +227,11 @@ A CI green build does not establish that the named streaming sites work. Do not 
 - Flutter test added for per-item option ID parsing and torrent selection default.
 - CI, Dart format/analyze/tests, Kotlin compile, Android ARM64 build, and physical-device verification are pending for these latest commits.
 - Torrent's original device failure is still unresolved; file-list selection improves usability but does not fix peer discovery. Exact magnet/.torrent sample and diagnostic are still needed.
+
+
+## Native segmented HTTP update — 2026-12-03
+
+- Added three-way HTTP byte-range download for large direct files when the server explicitly advertises range support and provides a known content length.
+- Added exact Content-Range validation, If-Range validators, aggregate progress, cancellation, and fallback to single-stream download if the host rejects or misreports ranges.
+- Existing partial downloads bypass segmentation to preserve the current resume behavior.
+- CI compile and physical-device/server matrix are pending; do not claim faster downloads until tested.
