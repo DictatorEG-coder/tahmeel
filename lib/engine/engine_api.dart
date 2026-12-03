@@ -54,7 +54,7 @@ class EngineApi {
         'title': info.title,
         'optionId': option.id,
         'items': [
-          for (final i in items) {'url': i.url, 'title': i.title, 'thumb': i.thumbnail},
+          for (final i in items) {'url': i.url, 'title': i.title, 'thumb': i.thumbnail, 'optionId': i.optionId ?? option.id},
         ],
       });
 
