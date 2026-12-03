@@ -38,15 +38,17 @@ object PyBridge {
     fun engineNote(ctx: Context): String =
         runCatching { engine(ctx); loader(ctx).callAttr("note").toString() }.getOrDefault("unavailable")
 
-    fun info(ctx: Context, url: String): JSONObject = repairing(ctx) {
-        JSONObject(engine(ctx).callAttr("info", url).toString())
-    }
+    fun info(ctx: Context, url: String): JSONObject =
+        if (TorrentEngine.accepts(url)) TorrentEngine.info(ctx, url) else repairing(ctx) {
+            JSONObject(engine(ctx).callAttr("info", url).toString())
+        }
 
     fun download(
         ctx: Context, url: String, optionId: String, outDir: String, cb: ProgressCallback,
-    ): JSONObject = repairing(ctx) {
-        JSONObject(engine(ctx).callAttr("download", url, optionId, outDir, cb).toString())
-    }
+    ): JSONObject =
+        if (TorrentEngine.accepts(url)) TorrentEngine.download(ctx, url, optionId, outDir, cb) else repairing(ctx) {
+            JSONObject(engine(ctx).callAttr("download", url, optionId, outDir, cb).toString())
+        }
 
     // A signed engine update older than these functions answers with an error instead of crashing the call.
     private fun guarded(block: () -> JSONObject): JSONObject = try {
