@@ -15,10 +15,12 @@ import threading
 import time
 import traceback
 import urllib.request
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlparse
 from concurrent.futures import ThreadPoolExecutor
 
 # Bumped whenever engine.py changes; signed engine updates only apply when newer than this.
-ENGINE_VERSION = "1.4.4"
+ENGINE_VERSION = "1.4.5"
 
 _RELEASES = "https://github.com/yt-dlp/yt-dlp/releases"
 _API_LATEST = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
@@ -255,6 +257,90 @@ def _deadline_check(lg, started):
     """Raises a clear timeout once an extraction has used its whole budget."""
     if time.monotonic() - started > _EXTRACT_BUDGET:
         raise EngineError("network", "timeout: the site took too long to answer")
+
+
+
+class _EmbedParser(HTMLParser):
+    """Collect player URLs without executing page scripts."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.urls = []
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag in ("iframe", "video", "source", "embed"):
+            for key in ("src", "data-src", "data-url"):
+                if values.get(key):
+                    self.urls.append(values[key])
+        for key in ("data-src", "data-video", "data-embed", "data-url"):
+            value = values.get(key)
+            if value and any(token in value.lower() for token in (".m3u8", ".mpd", "http")):
+                self.urls.append(value)
+
+
+def _embedded_candidates(page_url):
+    """Bounded fallback for catalogs whose player is hosted in an iframe."""
+    request = urllib.request.Request(page_url, headers={
+        "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=_TIMEOUT) as response:
+            content_type = response.headers.get("Content-Type", "").lower()
+            if content_type and "html" not in content_type:
+                return []
+            raw = response.read(2 * 1024 * 1024)
+    except Exception:
+        return []
+    page = raw.decode("utf-8", errors="replace")
+    parser = _EmbedParser()
+    try:
+        parser.feed(page)
+    except Exception:
+        pass
+    candidates = []
+    for value in parser.urls:
+        value = html.unescape(str(value)).replace("\\/", "/").strip().strip(chr(34) + chr(39))
+        if not value or value.startswith(("data:", "javascript:", "blob:")):
+            continue
+        absolute = urljoin(page_url, value)
+        if urlparse(absolute).scheme not in ("http", "https"):
+            continue
+        if absolute not in candidates and absolute != page_url:
+            candidates.append(absolute)
+        if len(candidates) >= 8:
+            break
+    manifest_pattern = r'https?://[^\s"<>]+?\.(?:m3u8|mpd)(?:\?[^\s"<>]*)?'
+    for match in re.findall(manifest_pattern, page, re.I):
+        candidate = html.unescape(match).replace("\\/", "/")
+        if candidate not in candidates:
+            candidates.append(candidate)
+        if len(candidates) >= 8:
+            break
+    return candidates[:8]
+
+
+def _extract_with_embeds(ydl, page_url, lg):
+    """Try the page, then a small number of embedded player URLs."""
+    original_error = None
+    try:
+        data = _single(ydl.extract_info(page_url, download=False))
+        if data and (data.get("formats") or data.get("url") or data.get("entries")):
+            return data
+    except Exception as error:
+        original_error = error
+    for index, candidate in enumerate(_embedded_candidates(page_url), 1):
+        lg.add("attempt", f"embedded player candidate {index}")
+        try:
+            data = _single(ydl.extract_info(candidate, download=False))
+            if data and (data.get("formats") or data.get("url")):
+                return data
+        except Exception as error:
+            original_error = error
+    if original_error:
+        raise original_error
+    raise EngineError("extractor", "page has no supported downloadable player")
+
 
 
 def _single(info):
@@ -651,7 +737,7 @@ def _extracted(base, lg):
     data = _cache_get(base, None)
     if data is None:
         with _ytdlp().YoutubeDL(_opts({"skip_download": True}, lg)) as ydl:
-            data = _single(ydl.extract_info(base, download=False))
+            data = _extract_with_embeds(ydl, base, lg)
         _cache_put(base, None, data)
     return data
 
