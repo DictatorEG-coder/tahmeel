@@ -68,3 +68,29 @@ def test_extract_with_embeds_uses_supported_player_after_catalog_failure(monkeyp
     monkeypatch.setattr(engine, "_embedded_candidates", lambda url: ["https://player.test/embed/1"])
     result = engine._extract_with_embeds(FakeYdl(), "https://catalog.test/watch/1", engine._Collect())
     assert result["id"] == "episode"
+
+
+def test_embed_parser_collects_open_graph_video_metadata():
+    parser = engine._EmbedParser()
+    parser.feed('<meta property="og:video" content="https://cdn.test/film.m3u8">')
+    assert parser.urls == ["https://cdn.test/film.m3u8"]
+
+
+def test_embedded_candidates_finds_escaped_json_manifest(monkeypatch):
+    class Headers:
+        def get(self, key, default=""):
+            return "text/html"
+
+    class Response:
+        headers = Headers()
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def read(self, limit):
+            return br'<script>player = {"file":"https:\\/\\/cdn.test\\/episode.m3u8?token=abc"}</script>'
+
+    monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *a, **k: Response())
+    assert engine._embedded_candidates("https://catalog.test/watch/1") == [
+        "https://cdn.test/episode.m3u8?token=abc"
+    ]
