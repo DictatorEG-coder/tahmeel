@@ -23,7 +23,7 @@ from urllib.parse import urljoin, urlparse
 from concurrent.futures import ThreadPoolExecutor
 
 # Bumped whenever engine.py changes; signed engine updates only apply when newer than this.
-ENGINE_VERSION = "1.4.6"
+ENGINE_VERSION = "1.4.7"
 
 _RELEASES = "https://github.com/yt-dlp/yt-dlp/releases"
 _API_LATEST = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
@@ -180,7 +180,7 @@ class _Collect:
 
 
 def _curl_cffi_available():
-    """Probe Chrome impersonation once; a broken native wheel must not break every site."""
+    """Probe the exact yt-dlp impersonation path once; curl_cffi alone is not sufficient."""
     global _curl_cffi_state, _curl_cffi_error
     if _curl_cffi_state is not None:
         return _curl_cffi_state
@@ -188,12 +188,22 @@ def _curl_cffi_available():
         if _curl_cffi_state is not None:
             return _curl_cffi_state
         try:
-            from curl_cffi import requests
-            session = requests.Session(impersonate="chrome")
-            session.close()
+            # A raw curl_cffi.Session(impersonate="chrome") can succeed while yt-dlp
+            # has failed to register its curl_cffi request handler or target map.
+            # Constructing YoutubeDL with the exact option exercises yt-dlp's own
+            # _impersonate_target_available validation without making a network call.
+            ytdlp = _ytdlp()
+            probe = ytdlp.YoutubeDL({
+                "quiet": True,
+                "no_warnings": True,
+                "impersonate": "chrome",
+            })
+            close = getattr(probe, "close", None)
+            if callable(close):
+                close()
             _curl_cffi_state = True
             _curl_cffi_error = None
-        except Exception as e:  # Android native-loader failures are possible even when the wheel is packaged.
+        except Exception as e:  # noqa: BLE001 - optional native transport must never block other sites.
             _curl_cffi_state = False
             _curl_cffi_error = f"{type(e).__name__}: {str(e)[:140]}"
     return _curl_cffi_state
