@@ -40,6 +40,7 @@ class PlaylistPicker extends StatelessWidget {
       final item = items[i];
       final on = selected.contains(i);
       final duration = formatDuration(item.duration);
+      final size = item.size == null ? '' : formatBytes(item.size);
       return InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: () => onChanged(on ? ({...selected}..remove(i)) : ({...selected, i})),
@@ -76,6 +77,10 @@ class PlaylistPicker extends StatelessWidget {
                   style: TextStyle(color: p.text, fontSize: 13),
                 ),
               ),
+              if (size.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Text(size, style: TextStyle(color: p.mute, fontSize: 11.5)),
+              ],
               if (duration.isNotEmpty) ...[
                 const SizedBox(width: 8),
                 Text(
