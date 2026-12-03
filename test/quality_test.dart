@@ -28,6 +28,15 @@ void main() {
     test('falls back to audio when there is no video', () => expect(pickQuality([audio], '720').id, 'audio'));
   });
 
+  test('playlist items retain their season grouping', () {
+    final item = PlaylistItem.fromJson({
+      'url': 'https://site.test/s1/e1',
+      'title': 'Episode 1',
+      'groupTitle': 'Season 1',
+    });
+    expect(item.groupTitle, 'Season 1');
+  });
+
   test('qualityLabel names ranked options without a size', () {
     expect(qualityLabel(const QualityOption(id: 'f2', kind: 'video', quality: 0, label: 'tier1')), 'الأعلى');
     expect(qualityLabel(const QualityOption(id: 'f1', kind: 'video', quality: 0, label: 'tier2')), 'متوسطة');
