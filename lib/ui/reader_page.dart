@@ -111,7 +111,7 @@ class _ReaderPageState extends State<ReaderPage> {
       await _api.setPref('reader_last_path', path);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!_scroll.hasClients) return;
-        _scroll.jumpTo(restoreOffset.clamp(0, _scroll.position.maxScrollExtent));
+        _scroll.jumpTo(restoreOffset.clamp(0.0, _scroll.position.maxScrollExtent).toDouble());
       });
     } catch (error) {
       if (!mounted) return;
