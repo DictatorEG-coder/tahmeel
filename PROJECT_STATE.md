@@ -273,3 +273,12 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Torrent peer/metadata failure is not yet fixed or device-tested. The user has not supplied a magnet or .torrent sample for isolating DHT/tracker/peer behavior.
 - Engine research: aria2 and gallery-dl are GPL-2.0-only, which requires a license/distribution compatibility review against this MIT repository before bundling. Streamlink is BSD-2-Clause and live-stream focused with limited VOD. yt-dlp remains the primary broad extractor; no engine guarantees every site.
 - Remaining: safe archive extraction, clip start/end UI and source-aware partial transfer, aria2 provenance/ARM64 validation, optional Streamlink/gallery-dl prototypes, site-specific regression fixtures, torrent resume/persistence, and physical-device tests.
+
+
+## Native segmented HTTP engine — 2026-12-03
+
+- Direct HTTP downloads now use up to three concurrent byte-range workers for files at least 8 MiB only when HEAD advertises `Accept-Ranges: bytes` and reports a known length.
+- Each worker validates HTTP 206 and the exact Content-Range start/end/total, applies If-Range using ETag or Last-Modified, and writes only its assigned interval into a pre-sized temporary file.
+- The coordinator alone reports combined progress/speed and cancellation. On unsupported/malformed ranges or worker failure, the partial segmented file is discarded and the existing single-stream path is used. Existing .part files bypass segmentation so ordinary resume remains intact.
+- No aria2 binary was added. This native Kotlin implementation avoids introducing aria2's GPL-2.0-only distribution constraint while improving direct-file throughput.
+- Verification pending: CI/Kotlin compile and device tests against servers with valid ranges, ignored ranges, changing validators, partial responses, and interrupted transfers.
