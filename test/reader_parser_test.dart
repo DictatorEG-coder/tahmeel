@@ -50,7 +50,7 @@ void main() {
       add('OEBPS/chapter1.xhtml', '<html><head><title>One</title></head><body><p>First</p></body></html>');
       add('OEBPS/chapter2.xhtml', '<html><head><title>Two</title></head><body><p>Second</p></body></html>');
 
-      final bytes = ZipEncoder().encode(archive)!;
+      final bytes = ZipEncoder().encode(archive);
       final sections = ReaderParser.parse('epub', bytes);
       expect(sections.map((s) => s.title), ['Two', 'One']);
       expect(sections.first.text, contains('Second'));
