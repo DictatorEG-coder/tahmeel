@@ -619,7 +619,10 @@ def _flatten_playlist_entries(entries, group_title=None, depth=0):
                      or group_title)
             yield from _flatten_playlist_entries(nested, label, depth + 1)
         else:
-            yield entry, group_title
+            season = entry.get("season") or entry.get("season_title")
+            if not season and entry.get("season_number") is not None:
+                season = f"Season {entry.get('season_number')}"
+            yield entry, group_title or (str(season) if season is not None else None)
 
 
 def _playlist_payload(url, data, lg):
