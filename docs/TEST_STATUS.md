@@ -76,6 +76,6 @@ Result: engine and Flutter jobs passed; Android debug build failed at Kotlin com
 | Native BitTorrent adapter | Implemented; Android compile pending | libtorrent4j 2.1.0-39; metadata + one selected media file |
 | Magnet metadata resolution | Not device-tested | Requires reachable peers/trackers/DHT; 120-second metadata timeout |
 | Torrent download/progress/cancel | Not device-tested | Uses the existing foreground queue callback; six-hour operation cap |
-| .torrent file import | Not implemented | Current adapter accepts Magnet URI only |
+| .torrent file URL import | Implemented; CI pending | Direct HTTP(S) .torrent URLs are fetched with a 16 MiB cap and parsed by libtorrent4j |
 | Multiple files per torrent | Not implemented | Current history/finalizer accepts one output per queue row |
 | HTTP multi-connection engine | Not implemented | Candidate next engine after torrent compile and device validation |
