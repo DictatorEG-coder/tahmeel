@@ -39,7 +39,7 @@ class _ReaderPageState extends State<ReaderPage> {
     _restoreLastDocument();
     _api.getPref('reader_font_size').then((value) {
       final size = double.tryParse(value ?? '');
-      if (mounted && size != null && size >= 14 && size <= 26) setState(() => _fontSize = size);
+      if (mounted && size != null && size >= 14 && size <= 26) { setState(() => _fontSize = size); }
     });
   }
 
@@ -54,19 +54,19 @@ class _ReaderPageState extends State<ReaderPage> {
 
   Future<void> _restoreLastDocument() async {
     final path = await _api.getPref('reader_last_path');
-    if (path == null || path.isEmpty || !await File(path).exists()) return;
+    if (path == null || path.isEmpty || !await File(path).exists()) { return; }
     final offset = double.tryParse(await _api.getPref('reader_last_offset') ?? '') ?? 0;
     await _openPath(path, restoreOffset: offset);
   }
 
   Future<void> _pick() async {
-    if (_loading) return;
+    if (_loading) { return; }
     try {
       final file = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: const ['pdf', 'epub', 'txt', 'md', 'html', 'htm', 'docx'],
       );
-      if (file == null) return;
+      if (file == null) { return; }
       final path = file.path;
       if (path == null || path.isEmpty) {
         _showError('تعذر الوصول إلى مسار الملف من مدير الملفات');
@@ -100,7 +100,7 @@ class _ReaderPageState extends State<ReaderPage> {
         throw const FormatException('حجم الملف فارغ أو يتجاوز الحد الآمن للقراءة');
       }
       final sections = extension == 'pdf' ? const <ReaderSection>[] : ReaderParser.parse(extension, await file.readAsBytes());
-      if (!mounted) return;
+      if (!mounted) { return; }
       setState(() {
         _path = path;
         _name = path.split(Platform.pathSeparator).last;
@@ -110,11 +110,11 @@ class _ReaderPageState extends State<ReaderPage> {
       });
       await _api.setPref('reader_last_path', path);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!_scroll.hasClients) return;
+        if (!_scroll.hasClients) { return; }
         _scroll.jumpTo(restoreOffset.clamp(0.0, _scroll.position.maxScrollExtent).toDouble());
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted) { return; }
       setState(() {
         _loading = false;
         _error = error is FormatException ? error.message : 'تعذر قراءة الملف: $error';
@@ -137,7 +137,7 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   void _showError(String message) {
-    if (!mounted) return;
+    if (!mounted) { return; }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
@@ -236,11 +236,15 @@ class _ReaderPageState extends State<ReaderPage> {
   }
 
   Widget _body(NzPalette p) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_error != null) return Center(child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: p.mute)),
-    ));
+    if (_loading) { return const Center(child: CircularProgressIndicator()); }
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: p.mute)),
+        ),
+      );
+    }
     if (_path == null) {
       return Center(
         child: Padding(
