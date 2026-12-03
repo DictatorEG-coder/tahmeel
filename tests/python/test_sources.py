@@ -65,7 +65,7 @@ def test_extract_with_embeds_uses_supported_player_after_catalog_failure(monkeyp
                 raise ValueError("catalog has no supported video")
             return {"id": "episode", "formats": [{"format_id": "1"}]}
 
-    monkeypatch.setattr(engine, "_embedded_candidates", lambda url: ["https://player.test/embed/1"])
+    monkeypatch.setattr(engine, "_embedded_candidates", lambda url, ydl=None: ["https://player.test/embed/1"])
     result = engine._extract_with_embeds(FakeYdl(), "https://catalog.test/watch/1", engine._Collect())
     assert result["id"] == "episode"
 
