@@ -94,6 +94,24 @@ class EngineChannel(
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "importTorrent" -> background(result) {
+                val sourcePath = call.argument<String>("path") ?: error("مسار ملف التورنت غير موجود")
+                val source = File(sourcePath).canonicalFile
+                require(source.isFile && source.extension.equals("torrent", ignoreCase = true)) {
+                    "الملف المحدد ليس ملف تورنت صالحًا"
+                }
+                require(source.length() in 1L..(16L * 1024L * 1024L)) {
+                    "حجم ملف التورنت فارغ أو أكبر من 16 ميجابايت"
+                }
+                val folder = File(ctx.filesDir, "torrents").apply { mkdirs() }.canonicalFile
+                val rawName = call.argument<String>("name") ?: "imported.torrent"
+                val safeName = File(rawName).name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
+                    .take(100).ifBlank { "imported.torrent" }
+                val target = File(folder, "${UUID.randomUUID()}_$safeName").canonicalFile
+                require(target.parentFile == folder) { "مسار ملف التورنت غير آمن" }
+                source.copyTo(target, overwrite = false)
+                target.absolutePath
+            }
             "info" -> background(result) {
                 PyBridge.info(ctx, call.argument<String>("url")!!).toString()
             }
