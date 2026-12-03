@@ -67,7 +67,13 @@ class S {
   static const statsTitle = 'الإحصائيات';
   static const statsLifetime = 'ما حمّلته حتى الآن';
   static const statsSaved = 'محفوظ في المعرض';
-  static const checkUpdates = 'فحص التحديثات';
+  static const checkUpdates = 'التحقق من وجود تحديثات';
+  static const checkingUpdates = 'جارٍ التحقق من التحديثات...';
+  static const updateCheckNetworkError = 'تعذّر الاتصال بـ GitHub. تأكد من اتصال الإنترنت ثم حاول مجددًا.';
+  static const updateCheckInvalidManifest = 'وصل ملف التحديثات لكن بياناته غير صالحة.';
+  static const updateCheckIncompatible = 'هذا الإصدار غير متوافق مع نسخة التطبيق المثبتة.';
+  static const updateCheckUnavailable = 'التحديث غير منشور أو بياناته غير مكتملة.';
+  static const updateCheckServerError = 'تعذّر الوصول إلى GitHub';
   static const upToDate = 'لديك أحدث نسخة';
   static const checkFailed = 'تعذّر فحص التحديثات';
   static const channelJoin = 'انضم إلى قناتنا لمزيد من التطبيقات';
