@@ -455,6 +455,102 @@ class _GalleryParser(HTMLParser):
             self.title = data.strip()
 
 
+class _GalleryLinkParser(HTMLParser):
+    """Collect chapter links from a public manga/comic series page."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.links = []
+        self.title = ""
+        self._in_title = False
+        self._anchor = None
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "title":
+            self._in_title = True
+        if tag == "meta":
+            prop = (values.get("property") or values.get("name") or "").lower()
+            if prop in ("og:title", "twitter:title") and values.get("content") and not self.title:
+                self.title = values["content"].strip()
+        if tag == "a" and values.get("href"):
+            self._anchor = {
+                "href": values["href"],
+                "title": values.get("title") or "",
+                "marker": " ".join(str(values.get(k) or "") for k in ("class", "id")).lower(),
+                "text": [],
+            }
+
+    def handle_data(self, data):
+        if self._in_title and not self.title:
+            self.title = data.strip()
+        if self._anchor is not None:
+            self._anchor["text"].append(data.strip())
+
+    def handle_endtag(self, tag):
+        if tag == "title":
+            self._in_title = False
+        if tag == "a" and self._anchor is not None:
+            self.links.append(self._anchor)
+            self._anchor = None
+
+
+def _gallery_collection_info(page_url):
+    """Return a selectable chapter list from a public manga/comic series page."""
+    parsed = urlparse(page_url)
+    path = parsed.path.lower()
+    if any(token in path for token in ("chapter", "chap-", "reader", "read/")):
+        return None
+    if not any(token in path for token in ("/manga/", "/comic/", "/comics/")):
+        return None
+    request = urllib.request.Request(page_url, headers={
+        "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=_TIMEOUT) as response:
+            content_type = response.headers.get("Content-Type", "").lower()
+            if content_type and "html" not in content_type:
+                return None
+            raw = response.read(2 * 1024 * 1024)
+    except Exception:
+        return None
+    parser = _GalleryLinkParser()
+    try:
+        parser.feed(raw.decode("utf-8", errors="replace"))
+    except Exception:
+        return None
+    items = []
+    seen = set()
+    for link in parser.links:
+        candidate = _candidate_url(page_url, link["href"])
+        if not candidate or candidate == page_url or candidate in seen:
+            continue
+        candidate_path = urlparse(candidate).path.lower()
+        label = link["title"] or " ".join(part for part in link["text"] if part).strip()
+        marker = link["marker"]
+        if not (any(token in candidate_path for token in ("chapter", "chap-", "read/"))
+                or any(token in marker for token in ("chapter", "chapters", "episode"))):
+            continue
+        seen.add(candidate)
+        items.append({
+            "url": candidate,
+            "title": label or os.path.basename(candidate_path.rstrip("/")) or f"Chapter {len(items) + 1}",
+            "duration": None,
+            "thumbnail": None,
+            "groupTitle": "Chapters",
+        })
+        if len(items) >= _MAX_ITEMS:
+            break
+    if len(items) < 2:
+        return None
+    title = parser.title or os.path.basename(path.rstrip("/")) or "Manga"
+    return {
+        "ok": True, "type": "playlist", "title": title[:160], "site": "Manga/Comic",
+        "thumbnail": None, "items": items,
+        "options": [{"id": "cbz", "kind": "document", "quality": 0, "label": "CBZ", "size": None}],
+    }
+
+
 _GALLERY_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif"}
 _GALLERY_MIME_EXT = {
     "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
@@ -829,12 +925,16 @@ def info(url, lg):
     _check_allowed(url)
     base, item = _split_item(url)
     if not item:
+        collection = _gallery_collection_info(base)
+        if collection:
+            lg.add("gallery", f"{len(collection['items'])} chapters")
+            return collection
         gallery = _gallery_info(base)
         if gallery:
             lg.add("gallery", f"{len(gallery['images'])} pages")
             return {
                 "ok": True, "type": "single", "title": gallery["title"],
-                "thumbnail": gallery["thumbnail"], "duration": None, "site": "Gallery",
+                "thumbnail": gallery["thumbnail"], "duration": None, "site": f"Gallery · {len(gallery['images'])} pages",
                 "options": [{"id": "cbz", "kind": "document", "quality": 0, "label": "CBZ", "size": None}],
             }
     yt_dlp = _ytdlp()
