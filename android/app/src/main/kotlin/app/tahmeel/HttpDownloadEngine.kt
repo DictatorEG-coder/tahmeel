@@ -35,7 +35,8 @@ object HttpDownloadEngine {
     private val audio = setOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "opus")
     private val documents = setOf("pdf", "epub")
     private val images = setOf("jpg", "jpeg", "png", "webp", "avif", "gif")
-    private val known = video + audio + documents + images
+    private val archives = setOf("zip", "cbz", "7z", "rar", "tar", "gz", "bz2", "xz")
+    private val known = video + audio + documents + images + archives
 
     fun accepts(source: String): Boolean {
         val uri = runCatching { URL(source.trim()) }.getOrNull() ?: return false
@@ -53,6 +54,7 @@ object HttpDownloadEngine {
             ext in audio -> "audio"
             ext in documents -> "document"
             ext in images -> "image"
+            ext in archives -> "archive"
             else -> "video"
         }
         return JSONObject().put("ok", true).put("type", "single")
