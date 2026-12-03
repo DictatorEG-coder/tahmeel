@@ -49,7 +49,8 @@ class ReaderParser {
     final container = archive.findFile('META-INF/container.xml');
     if (container == null) throw const FormatException('ملف EPUB غير صالح');
     final containerXml = XmlDocument.parse(utf8.decode(container.content as List<int>, allowMalformed: true));
-    final rootfile = _elements(containerXml, 'rootfile').firstOrNull;
+    final rootfiles = _elements(containerXml, 'rootfile');
+    final rootfile = rootfiles.isEmpty ? null : rootfiles.first;
     final packagePath = rootfile?.getAttribute('full-path');
     if (packagePath == null || packagePath.isEmpty) {
       throw const FormatException('تعذر العثور على فهرس الكتاب');
@@ -75,7 +76,8 @@ class ReaderParser {
       final chapter = archive.findFile(chapterPath);
       if (chapter == null) continue;
       final document = XmlDocument.parse(utf8.decode(chapter.content as List<int>, allowMalformed: true));
-      final title = _elements(document, 'title').firstOrNull?.innerText.trim();
+      final titles = _elements(document, 'title');
+      final title = titles.isEmpty ? null : titles.first.innerText.trim();
       final text = _xmlText(document.rootElement);
       if (text.trim().isNotEmpty) {
         sections.add(ReaderSection(title?.isNotEmpty == true ? title! : 'الفصل ${sections.length + 1}', text));
