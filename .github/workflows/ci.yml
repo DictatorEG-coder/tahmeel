@@ -62,7 +62,7 @@ jobs:
       - run: tools/fetch-qjs.sh
       - run: flutter build apk --debug --target-platform android-arm64
       - name: Upload APK for device testing
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tahmeel-debug-${{ github.sha }}
           path: build/app/outputs/flutter-apk/app-debug.apk
@@ -135,7 +135,7 @@ jobs:
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
           sha256sum "$APK"
       - name: Upload signed Release APK for review
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tahmeel-release-${{ github.sha }}
           path: build/app/outputs/flutter-apk/app-release.apk
