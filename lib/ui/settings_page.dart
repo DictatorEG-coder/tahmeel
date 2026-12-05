@@ -139,12 +139,14 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _updateEngine() async {
     if (_engineInstalling) return;
+    _api.engineUpdateProgress.value = 0;
     setState(() => _engineInstalling = true);
     setState(() => _engineStatus = 'جارٍ تنزيل التحديث والتحقق من سلامته…');
     try {
       final result = await _api.updateEngine();
       if (!mounted) return;
       if (result['ok'] == true && result['updated'] == true) {
+        _api.engineUpdateProgress.value = 100;
         setState(() {
           _engineCurrent = result['version'] as String? ?? _engineLatest;
           _engineLatest = '';
@@ -156,13 +158,16 @@ class _SettingsPageState extends State<SettingsPage> {
         await _checkEngineUpdate(silent: true);
         if (mounted) _toast('محرك yt-dlp محدث بالفعل.');
       } else if (result['code'] == 'busy') {
+        _api.engineUpdateProgress.value = 0;
         setState(() => _engineStatus = 'تم تأجيل التحديث لوجود تنزيلات جارية. أعد المحاولة بعد انتهائها.');
         _toast('أوقف التنزيلات الجارية أولًا.');
       } else {
+        _api.engineUpdateProgress.value = 0;
         setState(() => _engineStatus = 'فشل التحديث أو التحقق من سلامته. لم يتم اعتماد النسخة الجديدة.');
         _toast('تعذر تحديث محرك yt-dlp.');
       }
     } catch (_) {
+      _api.engineUpdateProgress.value = 0;
       if (mounted) {
         setState(() => _engineStatus = 'فشل التحديث. احتفظ التطبيق بالنسخة السابقة.');
         _toast('تعذر تحديث محرك yt-dlp.');
@@ -218,7 +223,23 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
         if (_engineInstalling) ...[
           const SizedBox(height: 10),
-          const LinearProgressIndicator(minHeight: 3),
+          ValueListenableBuilder<int>(
+            valueListenable: _api.engineUpdateProgress,
+            builder: (context, progress, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                LinearProgressIndicator(
+                  value: progress > 0 ? progress / 100 : null,
+                  minHeight: 3,
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  progress > 0 ? 'التقدم: $progress%' : 'جارٍ تنزيل التحديث…',
+                  style: TextStyle(color: p.mute, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
         ],
         const SizedBox(height: 8),
         Wrap(
