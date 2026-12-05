@@ -189,7 +189,7 @@ class EngineChannel(
                 } else {
                     val rows = store.list()
                     val active = (0 until rows.length()).any { index ->
-                        rows.optJSONObject(index)?.optString("status") in setOf("running", "canceling")
+                        rows.optJSONObject(index)?.optString("status")?.let { it == "running" || it == "canceling" } == true
                     }
                     if (active) {
                         JSONObject().put("ok", false).put("code", "busy")
