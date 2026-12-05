@@ -14,8 +14,10 @@ class EngineApi {
       if (call.method == 'clipboardUrl') _clipboard.add(call.arguments as String);
       if (call.method == 'openReaderPath') _readerPaths.add(call.arguments as String);
       if (call.method == 'toolProgress') toolProgress.value = (call.arguments as num).toInt();
+      if (call.method == 'engineUpdateTap') _engineUpdateTap.add(null);
     });
     unawaited(_channel.invokeMethod<void>('readerReady'));
+    unawaited(_consumeLaunchAction());
   }
 
   static final EngineApi instance = EngineApi._();
@@ -24,12 +26,25 @@ class EngineApi {
 
   final StreamController<String> _clipboard = StreamController<String>.broadcast();
   final StreamController<String> _readerPaths = StreamController<String>.broadcast();
+  final StreamController<void> _engineUpdateTap = StreamController<void>.broadcast();
 
   /// Links found in a fresh clipboard when the app gains focus.
   Stream<String> get onClipboardUrl => _clipboard.stream;
 
   /// Local archive path imported through Android's Open with action.
   Stream<String> get onOpenReaderPath => _readerPaths.stream;
+
+  /// Notification taps that should open the engine update controls.
+  Stream<void> get onEngineUpdateTap => _engineUpdateTap.stream;
+
+  Future<void> _consumeLaunchAction() async {
+    try {
+      final action = await _channel.invokeMethod<String>('consumeLaunchAction');
+      if (action == 'engine_updates') _engineUpdateTap.add(null);
+    } catch (_) {
+      // A launch action is optional; the app remains usable if the native bridge is unavailable.
+    }
+  }
 
   /// Bumped whenever native code reports a change to any download row.
   final ValueNotifier<int> changes = ValueNotifier<int>(0);
@@ -82,6 +97,16 @@ class EngineApi {
 
   Future<String> installUpdate() async =>
       await _channel.invokeMethod<String>('installUpdate') ?? 'download_failed';
+
+  Future<Map<String, dynamic>> checkEngineUpdate() async {
+    final raw = await _channel.invokeMethod<String>('checkEngineUpdate');
+    return jsonDecode(raw ?? '{}') as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateEngine() async {
+    final raw = await _channel.invokeMethod<String>('updateEngine');
+    return jsonDecode(raw ?? '{}') as Map<String, dynamic>;
+  }
 
   Future<List<DownloadItem>> list() async {
     final raw = await _channel.invokeMethod<String>('list');
