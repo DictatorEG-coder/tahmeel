@@ -55,7 +55,9 @@ class _ShellState extends State<Shell> {
     _engineUpdateSubscription = EngineApi.instance.onEngineUpdateTap.listen((_) {
       if (mounted) setState(() => _index = 3);
     });
-    unawaited(EngineApi.instance.consumeLaunchAction());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(EngineApi.instance.consumeLaunchAction());
+    });
   }
 
   @override
