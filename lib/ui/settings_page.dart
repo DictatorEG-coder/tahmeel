@@ -31,6 +31,12 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _checking = false;
   bool _installing = false;
   String? _updateStatus;
+  String _engineCurrent = '';
+  String _engineLatest = '';
+  String? _engineStatus;
+  bool _engineUpdateAvailable = false;
+  bool _engineChecking = false;
+  bool _engineInstalling = false;
 
   static const _choices = ['best', '720', '480', '360'];
 
@@ -39,6 +45,7 @@ class _SettingsPageState extends State<SettingsPage> {
     super.didUpdateWidget(old);
     if (widget.active && !old.active) {
       _refreshStats();
+      _checkEngineUpdate(silent: true);
     }
   }
 
@@ -46,6 +53,7 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     _refreshStats();
+    _checkEngineUpdate(silent: true);
     _api.appInfo().then((i) {
       if (mounted) {
         setState(() {
@@ -76,6 +84,150 @@ class _SettingsPageState extends State<SettingsPage> {
     final st = await _api.stats();
     if (mounted) setState(() => _stats = st);
   }
+
+  Future<void> _checkEngineUpdate({bool silent = false}) async {
+    if (_engineChecking || _store) return;
+    if (mounted) setState(() => _engineChecking = true);
+    try {
+      final result = await _api.checkEngineUpdate();
+      if (!mounted) return;
+      if (result['ok'] != true) {
+        setState(() => _engineStatus = 'تعذر فحص تحديث المحرك. تحقق من الاتصال بالإنترنت.');
+        return;
+      }
+      final enabled = result['enabled'] == true;
+      final available = result['update_available'] == true;
+      setState(() {
+        _engineCurrent = result['current'] as String? ?? '';
+        _engineLatest = result['latest'] as String? ?? '';
+        _engineUpdateAvailable = enabled && available;
+        _engineStatus = !enabled
+            ? 'تحديث المحركات غير متاح في نسخة المتجر.'
+            : available
+                ? 'يتوفر إصدار جديد من yt-dlp.'
+                : 'محرك yt-dlp محدث.';
+      });
+      if (!silent && mounted && !available) _toast('محرك yt-dlp محدث بالفعل.');
+    } catch (_) {
+      if (mounted) setState(() => _engineStatus = 'تعذر فحص تحديث المحرك.');
+    } finally {
+      if (mounted) setState(() => _engineChecking = false);
+    }
+  }
+
+  Future<void> _updateEngine() async {
+    if (_engineInstalling) return;
+    setState(() => _engineInstalling = true);
+    setState(() => _engineStatus = 'جارٍ تنزيل التحديث والتحقق من سلامته…');
+    try {
+      final result = await _api.updateEngine();
+      if (!mounted) return;
+      if (result['ok'] == true && result['updated'] == true) {
+        setState(() {
+          _engineCurrent = result['version'] as String? ?? _engineLatest;
+          _engineLatest = '';
+          _engineUpdateAvailable = false;
+          _engineStatus = 'تم تحديث yt-dlp بنجاح.';
+        });
+        _toast('تم تحديث محرك yt-dlp.');
+      } else if (result['ok'] == true) {
+        await _checkEngineUpdate(silent: true);
+        if (mounted) _toast('محرك yt-dlp محدث بالفعل.');
+      } else {
+        setState(() => _engineStatus = 'فشل التحديث أو التحقق من سلامته. لم يتم اعتماد النسخة الجديدة.');
+        _toast('تعذر تحديث محرك yt-dlp.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _engineStatus = 'فشل التحديث. احتفظ التطبيق بالنسخة السابقة.');
+        _toast('تعذر تحديث محرك yt-dlp.');
+      }
+    } finally {
+      if (mounted) setState(() => _engineInstalling = false);
+    }
+  }
+
+  Widget _engineRow(NzPalette p, String name, String version) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      children: [
+        Expanded(child: Text(name, style: TextStyle(color: p.text, fontSize: 13))),
+        Text(version, style: TextStyle(color: p.mute, fontSize: 12)),
+      ],
+    ),
+  );
+
+  Widget _engineUpdatesCard(NzPalette p) => SurfaceCard(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            children: [
+              Icon(Icons.public_rounded, color: p.accent, size: 21),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _title(p, 'yt-dlp'),
+                    Text(
+                      _engineCurrent.isEmpty ? 'الإصدار الحالي: جارٍ الفحص…' : 'الإصدار الحالي: $_engineCurrent',
+                      style: TextStyle(color: p.mute, fontSize: 11.5),
+                    ),
+                  ],
+                ),
+              ),
+              if (_engineUpdateAvailable)
+                Icon(Icons.system_update_alt_rounded, color: p.accent, size: 20),
+            ],
+          ),
+        ),
+        if (_engineLatest.isNotEmpty)
+          Text('الإصدار المتاح: $_engineLatest', style: TextStyle(color: p.accent, fontSize: 12)),
+        if (_engineStatus != null) ...[
+          const SizedBox(height: 4),
+          Text(_engineStatus!, style: TextStyle(color: p.mute, fontSize: 12, height: 1.4)),
+        ],
+        if (_engineInstalling) ...[
+          const SizedBox(height: 10),
+          const LinearProgressIndicator(minHeight: 3),
+        ],
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _engineChecking || _engineInstalling ? null : () => _checkEngineUpdate(),
+              icon: _engineChecking
+                  ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.refresh_rounded, size: 17),
+              label: const Text('فحص التحديثات'),
+            ),
+            if (_engineUpdateAvailable)
+              FilledButton.icon(
+                onPressed: _engineInstalling ? null : _updateEngine,
+                icon: _engineInstalling
+                    ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.download_rounded, size: 17),
+                label: const Text('تحديث الآن'),
+              ),
+          ],
+        ),
+        Divider(height: 18, color: p.line),
+        _engineRow(p, 'التحميل المباشر', 'مدمج'),
+        _engineRow(p, 'BitTorrent', 'libtorrent4j'),
+        _engineRow(p, 'معالجة الوسائط', 'Media3'),
+        Text(
+          'تحديث yt-dlp مستقل. أما المحركات المدمجة فتصل تحديثاتها مع إصدار جديد من التطبيق.',
+          style: TextStyle(color: p.mute, fontSize: 11.5, height: 1.45),
+        ),
+      ],
+    ),
+  );
 
   Future<void> _pickLocation() async {
     final label = await _api.pickFolder();
@@ -362,6 +514,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     ],
                   ),
                 ),
+                _section(p, 'محركات التنزيل والتحديثات'),
+                _engineUpdatesCard(p),
                 _section(p, S.sectionStats),
                 _statsCard(p),
                 _section(p, S.sectionAbout),
