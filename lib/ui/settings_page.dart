@@ -57,10 +57,8 @@ class _SettingsPageState extends State<SettingsPage> {
     super.initState();
     _refreshStats();
     _checkEngineUpdate(silent: true);
-    _engineUpdateTapSubscription = _api.onEngineUpdateTap.listen((_) async {
-      if (!mounted || _store) return;
-      await _checkEngineUpdate(silent: true);
-      if (mounted && _engineUpdateAvailable) await _updateEngine();
+    _engineUpdateTapSubscription = _api.onEngineUpdateTap.listen((_) {
+      _handleEngineUpdateTap();
     });
     _api.appInfo().then((i) {
       if (mounted) {
@@ -97,6 +95,16 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _refreshStats() async {
     final st = await _api.stats();
     if (mounted) setState(() => _stats = st);
+  }
+
+  Future<void> _handleEngineUpdateTap() async {
+    if (_store) return;
+    while (_engineChecking && mounted) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    if (!mounted) return;
+    await _checkEngineUpdate(silent: true);
+    if (mounted && _engineUpdateAvailable) await _updateEngine();
   }
 
   Future<void> _checkEngineUpdate({bool silent = false}) async {
