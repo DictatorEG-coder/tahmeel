@@ -10,6 +10,7 @@ import engine
 def reset_engine_state(monkeypatch):
     monkeypatch.setattr(engine, "_data_dir", None)
     monkeypatch.setattr(engine, "_store", False)
+    monkeypatch.setattr(engine.sys, "path", list(engine.sys.path))
 
 
 def _configured(tmp_path, monkeypatch, current="2026.11.23", latest="2026.12.01", store=False):
