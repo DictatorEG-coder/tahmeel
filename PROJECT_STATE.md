@@ -330,7 +330,8 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Added a metadata-only yt-dlp update check. It reports the installed and latest upstream versions without downloading executable content.
 - Added a 24-hour WorkManager check constrained to a connected network. When a newer yt-dlp release is found, Android posts a notification; tapping it opens Settings and automatically starts the engine update.
 - Added Settings status for yt-dlp and the engines already integrated in the APK (native HTTP, libtorrent4j, and Media3). Components bundled in the APK still require an app Release update rather than a downloaded code patch.
-- yt-dlp activation now verifies the upstream SHA-256, writes through a temporary file, tests the activated version, and restores the previous binary if activation fails.
+- yt-dlp activation now streams to a temporary file with a visible progress percentage, verifies the upstream SHA-256, tests the activated version, and restores the previous binary after activation failure or process interruption.
+- Applying an update is deferred while a download row is running or canceling; extractor failures no longer trigger a silent in-flight engine replacement.
 - Added Python tests for available/no-update/store-build cases and rollback after failed activation.
 - Removed the Debug APK CI job for this branch. CI should build a signed ARM64 Release candidate using the existing signing secrets; it must not publish to Dictator-Updates or merge into main.
 - Bumped the candidate app version to 1.3.4+10 so a signed candidate can upgrade the current 1.3.3+9 app.
