@@ -92,3 +92,19 @@ def test_failed_activation_restores_previous_engine_file(tmp_path, monkeypatch):
     assert result["ok"] is False
     assert target.read_bytes() == b"previous-good-engine"
     assert not (target.parent / "yt-dlp.bak").exists()
+
+
+
+def test_configure_recovers_backup_after_process_interruption(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, "_version", lambda: "2026.01.01")
+    folder = tmp_path / "ytdlp"
+    folder.mkdir()
+    target = folder / "yt-dlp"
+    backup = folder / "yt-dlp.bak"
+    target.write_bytes(b"new-engine-before-crash")
+    backup.write_bytes(b"previous-good-engine")
+
+    engine.configure(str(tmp_path), store=False)
+
+    assert target.read_bytes() == b"previous-good-engine"
+    assert not backup.exists()
