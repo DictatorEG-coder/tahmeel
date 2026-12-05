@@ -74,6 +74,9 @@ The repository currently declares MIT. A GPL-2.0-only dependency or bundled exec
 
 - The app checks yt-dlp release metadata on startup (rate-limited to once per day) and with a 24-hour WorkManager task that requires network connectivity.
 - A newer yt-dlp release triggers an Android notification. Tapping it opens Settings and starts the update; the Settings card also supports manual checks and updates.
+- Applying an update is refused while a download row is running or canceling, so the active yt-dlp module is never replaced underneath a transfer. The app explains that the user should retry after active downloads finish.
+- Extractor failures no longer trigger a silent in-flight engine replacement; the user sees the failure and can apply the separately announced update.
+- If Android notification permission is denied, the Settings engine card still supports manual update checks and updates.
 - The updater downloads the upstream `yt-dlp` zipapp and `SHA2-256SUMS` over HTTPS, validates SHA-256, writes to a temporary file, and verifies the activated version. If activation fails, the previous executable is restored.
 - This checksum is fetched from the same upstream GitHub release over HTTPS; it is not an independent publisher signature. The trust boundary therefore still includes GitHub's release account and TLS.
 - The signed `engine.py` patch mechanism is separate and remains disabled until a real Ed25519 public key is provisioned to the app and its matching private key is protected in Actions secrets. Never substitute a placeholder key or load unsigned downloaded Python.
