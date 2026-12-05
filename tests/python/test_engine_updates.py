@@ -81,7 +81,7 @@ def test_failed_activation_restores_previous_engine_file(tmp_path, monkeypatch):
         if url == engine._API_LATEST:
             return json.dumps({"tag_name": "2026.02.01"}).encode("utf-8")
         if url.endswith("/SHA2-256SUMS"):
-            return f"{checksum}  yt-dlp\\n".encode("utf-8")
+            return f"{checksum}  yt-dlp\n".encode("utf-8")
         raise AssertionError(f"unexpected URL: {url}")
 
     class FakeResponse:
