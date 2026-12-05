@@ -323,3 +323,18 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Prepared version `1.3.2+8` as a deliberately small update-delivery test. The only user-visible change is a short note in Settings → About stating that this test update arrived through Dictator Updates.
 - Release notes identify this as an update delivery/install smoke test. No download engine, database, permissions, signing material, or existing feature behavior is changed.
 - Pending: CI, signed APK build with the existing release key, central release/manifest publication, then physical-device update detection, download, hash verification, and Android installer handoff. Do not claim installation succeeded until the user confirms the installer completed.
+
+## Engine update center — 2026-12-05
+
+- Started a separate branch, `dictator/engine-update-center`, from the current `main` after confirming the previous multi-engine PR #16 was already merged.
+- Added a metadata-only yt-dlp update check. It reports the installed and latest upstream versions without downloading executable content.
+- Added a 24-hour WorkManager check constrained to a connected network. When a newer yt-dlp release is found, Android posts a notification; tapping it opens Settings and automatically starts the engine update.
+- Added Settings status for yt-dlp and the engines already integrated in the APK (native HTTP, libtorrent4j, and Media3). Components bundled in the APK still require an app Release update rather than a downloaded code patch.
+- yt-dlp activation now verifies the upstream SHA-256, writes through a temporary file, tests the activated version, and restores the previous binary if activation fails.
+- Added Python tests for available/no-update/store-build cases and rollback after failed activation.
+- Removed the Debug APK CI job for this branch. CI should build a signed ARM64 Release candidate using the existing signing secrets; it must not publish to Dictator-Updates or merge into main.
+- Bumped the candidate app version to 1.3.4+10 so a signed candidate can upgrade the current 1.3.3+9 app.
+- Security limitation: the separate signed `engine.py` patch loader still contains a placeholder public key. It is not enabled or trusted by this update center; enabling it requires a real public key paired with a private signing key stored only in repository Actions secrets.
+- aria2 and gallery-dl remain excluded pending GPL-2.0-only distribution compatibility approval and verified Android ARM64 builds. NewPipeExtractor and Streamlink are not yet integrated; they require separate compatibility, API, license, and device tests. No standalone FFmpeg binary is bundled; Media3 remains the existing on-device processing path.
+- Verification status at branch creation: GitHub Actions CI and signed Release build are pending. Physical-device notification permission, notification tap, update download, checksum failure, rollback, and YouTube/social downloads still require testing on Android 13. Do not mark these features device-verified until the user tests the signed Release candidate.
+- No merge, stable release, or central manifest publication has been performed.
