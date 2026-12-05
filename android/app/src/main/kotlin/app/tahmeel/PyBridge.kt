@@ -76,11 +76,8 @@ object PyBridge {
         runCatching { JSONObject(engine(ctx).callAttr("version").toString()).optString("version", "?") }.getOrDefault("unavailable")
 
     private fun repairing(ctx: Context, call: () -> JSONObject): JSONObject {
-        val first = call()
-        if (BuildConfig.STORE || first.optBoolean("ok") || first.optString("code") != "extractor") return first
-        val updated = runCatching { update(ctx) }.getOrElse { return first }
-        if (!updated.optBoolean("ok") || !updated.optBoolean("updated")) return first
-        stamp(ctx)
+        // Never replace yt-dlp while another download may be using its modules.
+        // Updates are checked separately and applied only from the explicit update action.
         return call()
     }
 
