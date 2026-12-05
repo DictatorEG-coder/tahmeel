@@ -77,7 +77,7 @@ The repository currently declares MIT. A GPL-2.0-only dependency or bundled exec
 - Applying an update is refused while a download row is running or canceling, so the active yt-dlp module is never replaced underneath a transfer. The app explains that the user should retry after active downloads finish.
 - Extractor failures no longer trigger a silent in-flight engine replacement; the user sees the failure and can apply the separately announced update.
 - If Android notification permission is denied, the Settings engine card still supports manual update checks and updates.
-- The updater downloads the upstream `yt-dlp` zipapp and `SHA2-256SUMS` over HTTPS, validates SHA-256, writes to a temporary file, and verifies the activated version. If activation fails, the previous executable is restored.
+- The updater streams the upstream `yt-dlp` zipapp to a temporary file and reports download progress to Settings, fetches `SHA2-256SUMS` over HTTPS, validates SHA-256, and verifies the activated version. If activation fails or the process is interrupted, the previous executable is restored on the next start.
 - This checksum is fetched from the same upstream GitHub release over HTTPS; it is not an independent publisher signature. The trust boundary therefore still includes GitHub's release account and TLS.
 - The signed `engine.py` patch mechanism is separate and remains disabled until a real Ed25519 public key is provisioned to the app and its matching private key is protected in Actions secrets. Never substitute a placeholder key or load unsigned downloaded Python.
 - Native HTTP, libtorrent4j, and Media3 are shown as APK-integrated components. Their updates ship with a signed app Release; they are not downloaded as executable code.
