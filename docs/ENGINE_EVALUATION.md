@@ -69,3 +69,14 @@ The repository currently declares MIT. A GPL-2.0-only dependency or bundled exec
 - Device tests for Magnet, .torrent, DHT/trackers, selecting several files, archive extraction, and process-death resume.
 - Device tests for clips from direct MP4, HLS, and yt-dlp-supported watch pages; measure bytes transferred versus full source.
 - Record each engine as candidate / integrated / compiled / automated-tested / device-tested / release-verified. Never collapse these states.
+
+## Engine update delivery — 2026-12-05
+
+- The app checks yt-dlp release metadata on startup (rate-limited to once per day) and with a 24-hour WorkManager task that requires network connectivity.
+- A newer yt-dlp release triggers an Android notification. Tapping it opens Settings and starts the update; the Settings card also supports manual checks and updates.
+- The updater downloads the upstream `yt-dlp` zipapp and `SHA2-256SUMS` over HTTPS, validates SHA-256, writes to a temporary file, and verifies the activated version. If activation fails, the previous executable is restored.
+- This checksum is fetched from the same upstream GitHub release over HTTPS; it is not an independent publisher signature. The trust boundary therefore still includes GitHub's release account and TLS.
+- The signed `engine.py` patch mechanism is separate and remains disabled until a real Ed25519 public key is provisioned to the app and its matching private key is protected in Actions secrets. Never substitute a placeholder key or load unsigned downloaded Python.
+- Native HTTP, libtorrent4j, and Media3 are shown as APK-integrated components. Their updates ship with a signed app Release; they are not downloaded as executable code.
+- The update center does not claim aria2, gallery-dl, Streamlink, NewPipeExtractor, or a standalone FFmpeg binary are integrated. Each remains subject to the compatibility and license gates above.
+- CI for this feature must build and verify a signed ARM64 Release artifact only. It must not publish to the central stable channel without a separate explicit release action.
