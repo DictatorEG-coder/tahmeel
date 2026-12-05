@@ -70,9 +70,26 @@ def configure(data_dir, qjs_path=None, store=False):
     _store = bool(store)
     _qjs_path = qjs_path if qjs_path and os.access(qjs_path, os.X_OK) else None
     path = _updated_path()
-    if not _store and path and os.path.isfile(path) and path not in sys.path:
-        sys.path.insert(0, path)
-    return json.dumps({"ok": True, "version": _version()})
+    if not _store and path:
+        backup = path + ".bak"
+        if os.path.isfile(backup):
+            os.replace(backup, path)
+        if os.path.isfile(path) and path not in sys.path:
+            sys.path.insert(0, path)
+        try:
+            version = _version()
+        except Exception:
+            if path in sys.path:
+                sys.path.remove(path)
+            for name in [module for module in sys.modules if module == "yt_dlp" or module.startswith("yt_dlp.")]:
+                del sys.modules[name]
+            if os.path.isfile(path):
+                os.remove(path)
+            importlib.invalidate_caches()
+            version = _version()
+    else:
+        version = _version()
+    return json.dumps({"ok": True, "version": version})
 
 
 def _updated_path():
