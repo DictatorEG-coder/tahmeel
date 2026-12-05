@@ -20,6 +20,8 @@ class EngineUpdateWorker(
             return Result.retry()
         }
         if (!result.optBoolean("ok")) return Result.retry()
+        applicationContext.getSharedPreferences("engine", Context.MODE_PRIVATE).edit()
+            .putLong("last_check", System.currentTimeMillis()).apply()
         if (result.optBoolean("update_available")) {
             EngineUpdateNotifications.showAvailable(applicationContext, result.optString("latest"))
         }
