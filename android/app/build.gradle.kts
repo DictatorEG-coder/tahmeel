@@ -69,6 +69,8 @@ android {
 
 dependencies {
     // MIT-licensed native BitTorrent engine; arm64 matches this app's current ABI target.
+    // Periodic, network-constrained checks for independently updateable download engines.
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")
     implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39")
     // Trim, compress and convert on the phone's own codecs; no ffmpeg binary is shipped.
