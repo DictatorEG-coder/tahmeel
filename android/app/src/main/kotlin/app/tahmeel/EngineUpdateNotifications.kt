@@ -41,10 +41,10 @@ object EngineUpdateNotifications {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("تحديث محرك التحميل متاح")
-            .setContentText("يتوفر yt-dlp $versionLabel. اضغط لفتح صفحة تحديث المحركات.")
+            .setContentText("يتوفر yt-dlp $versionLabel. اضغط لبدء التحديث.")
             .setStyle(
                 NotificationCompat.BigTextStyle().bigText(
-                    "يتوفر إصدار جديد من محرك yt-dlp ($versionLabel). اضغط هنا لمراجعته وتحديثه."
+                    "يتوفر إصدار جديد من محرك yt-dlp ($versionLabel). اضغط هنا لبدء التحديث."
                 )
             )
             .setContentIntent(pending)
