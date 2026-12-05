@@ -1240,7 +1240,7 @@ def _fetch(url):
 
 
 def _version_key(value):
-    return tuple(int(part) for part in re.findall(r"\\d+", str(value)))
+    return tuple(int(part) for part in re.findall(r"[0-9]+", str(value)))
 
 
 def _latest_release_version():
