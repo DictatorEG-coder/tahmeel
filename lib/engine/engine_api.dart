@@ -15,6 +15,7 @@ class EngineApi {
       if (call.method == 'openReaderPath') _readerPaths.add(call.arguments as String);
       if (call.method == 'toolProgress') toolProgress.value = (call.arguments as num).toInt();
       if (call.method == 'engineUpdateTap') _engineUpdateTap.add(true);
+      if (call.method == 'engineUpdateProgress') engineUpdateProgress.value = (call.arguments as num).toInt();
     });
     unawaited(_channel.invokeMethod<void>('readerReady'));
   }
@@ -49,6 +50,7 @@ class EngineApi {
 
   /// Bumped whenever native code reports a change to any download row.
   final ValueNotifier<int> changes = ValueNotifier<int>(0);
+  final ValueNotifier<int> engineUpdateProgress = ValueNotifier<int>(0);
 
   Future<String> importTorrent(String path, String name) async =>
       await _channel.invokeMethod<String>('importTorrent', {'path': path, 'name': name}) ?? '';
