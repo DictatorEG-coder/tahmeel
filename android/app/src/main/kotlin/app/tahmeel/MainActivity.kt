@@ -16,6 +16,7 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         acceptReaderIntent(intent)
+        EngineUpdateWorker.schedule(this)
         val store = Store.get(this)
         if (!DownloadService.active.get()) store.failInterrupted()
         Executors.newSingleThreadExecutor().execute {
