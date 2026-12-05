@@ -83,7 +83,7 @@ def test_failed_activation_restores_previous_engine_file(tmp_path, monkeypatch):
         if url.endswith("/yt-dlp"):
             return blob
         if url.endswith("/SHA2-256SUMS"):
-            return f"{checksum}  yt-dlp\\n".encode("utf-8")
+            return f"{checksum}  yt-dlp\n".encode("utf-8")
         raise AssertionError(f"unexpected URL: {url}")
 
     monkeypatch.setattr(engine, "_fetch", fetch)
