@@ -26,7 +26,7 @@ class EngineApi {
 
   final StreamController<String> _clipboard = StreamController<String>.broadcast();
   final StreamController<String> _readerPaths = StreamController<String>.broadcast();
-  final StreamController<bool> _engineUpdateTap = StreamController<void>.broadcast();
+  final StreamController<bool> _engineUpdateTap = StreamController<bool>.broadcast();
 
   /// Links found in a fresh clipboard when the app gains focus.
   Stream<String> get onClipboardUrl => _clipboard.stream;
@@ -40,7 +40,7 @@ class EngineApi {
   Future<void> _consumeLaunchAction() async {
     try {
       final action = await _channel.invokeMethod<String>('consumeLaunchAction');
-      if (action == 'engine_updates') _engineUpdateTap.add(null);
+      if (action == 'engine_updates') _engineUpdateTap.add(true);
     } catch (_) {
       // A launch action is optional; the app remains usable if the native bridge is unavailable.
     }
