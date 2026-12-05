@@ -14,7 +14,7 @@ class EngineApi {
       if (call.method == 'clipboardUrl') _clipboard.add(call.arguments as String);
       if (call.method == 'openReaderPath') _readerPaths.add(call.arguments as String);
       if (call.method == 'toolProgress') toolProgress.value = (call.arguments as num).toInt();
-      if (call.method == 'engineUpdateTap') _engineUpdateTap.add(null);
+      if (call.method == 'engineUpdateTap') _engineUpdateTap.add(true);
     });
     unawaited(_channel.invokeMethod<void>('readerReady'));
     unawaited(_consumeLaunchAction());
@@ -26,7 +26,7 @@ class EngineApi {
 
   final StreamController<String> _clipboard = StreamController<String>.broadcast();
   final StreamController<String> _readerPaths = StreamController<String>.broadcast();
-  final StreamController<void> _engineUpdateTap = StreamController<void>.broadcast();
+  final StreamController<bool> _engineUpdateTap = StreamController<void>.broadcast();
 
   /// Links found in a fresh clipboard when the app gains focus.
   Stream<String> get onClipboardUrl => _clipboard.stream;
@@ -35,7 +35,7 @@ class EngineApi {
   Stream<String> get onOpenReaderPath => _readerPaths.stream;
 
   /// Notification taps that should open the engine update controls.
-  Stream<void> get onEngineUpdateTap => _engineUpdateTap.stream;
+  Stream<bool> get onEngineUpdateTap => _engineUpdateTap.stream;
 
   Future<void> _consumeLaunchAction() async {
     try {
