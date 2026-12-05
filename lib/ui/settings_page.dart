@@ -34,6 +34,7 @@ class _SettingsPageState extends State<SettingsPage> {
   String _engineCurrent = '';
   String _engineLatest = '';
   String? _engineStatus;
+  StreamSubscription<bool>? _engineUpdateTapSubscription;
   bool _engineUpdateAvailable = false;
   bool _engineChecking = false;
   bool _engineInstalling = false;
@@ -54,6 +55,11 @@ class _SettingsPageState extends State<SettingsPage> {
     super.initState();
     _refreshStats();
     _checkEngineUpdate(silent: true);
+    _engineUpdateTapSubscription = _api.onEngineUpdateTap.listen((_) async {
+      if (!mounted || _store) return;
+      await _checkEngineUpdate(silent: true);
+      if (mounted && _engineUpdateAvailable) await _updateEngine();
+    });
     _api.appInfo().then((i) {
       if (mounted) {
         setState(() {
@@ -78,6 +84,12 @@ class _SettingsPageState extends State<SettingsPage> {
     _api.getPref('default_quality').then((v) {
       if (mounted && v != null && _choices.contains(v)) setState(() => _quality = v);
     });
+  }
+
+  @override
+  void dispose() {
+    _engineUpdateTapSubscription?.cancel();
+    super.dispose();
   }
 
   Future<void> _refreshStats() async {
