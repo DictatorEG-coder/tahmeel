@@ -1239,33 +1239,92 @@ def _fetch(url):
         return r.read()
 
 
+def _version_key(value):
+    return tuple(int(part) for part in re.findall(r"\\d+", str(value)))
+
+
+def _latest_release_version():
+    data = json.loads(_fetch(_API_LATEST))
+    tag = str(data.get("tag_name") or "").strip()
+    return tag[1:] if tag.lower().startswith("v") else tag
+
+
+@_safe
+def check_update():
+    """Checks upstream metadata only; never downloads or activates code."""
+    if not _data_dir or _store:
+        return {"ok": True, "enabled": False, "current": _version(), "update_available": False}
+    current = _version()
+    latest = _latest_release_version()
+    available = bool(latest) and _version_key(latest) > _version_key(current)
+    return {
+        "ok": True,
+        "enabled": True,
+        "engine": "yt-dlp",
+        "current": current,
+        "latest": latest,
+        "update_available": available,
+    }
+
+
 @_safe
 def update():
-    """Downloads the latest yt-dlp zipapp, verifies its SHA-256, and activates it."""
+    """Downloads yt-dlp, verifies the published SHA-256, and rolls back if activation fails."""
     if not _data_dir or _store:
         raise EngineError("unknown", "engine updates are disabled")
     current = _version()
-    latest = json.loads(_fetch(_API_LATEST))["tag_name"]
-    if latest == current:
+    latest = _latest_release_version()
+    if not latest or _version_key(latest) <= _version_key(current):
         return {"ok": True, "version": current, "updated": False}
+
     blob = _fetch(f"{_RELEASES}/download/{latest}/yt-dlp")
     sums = _fetch(f"{_RELEASES}/download/{latest}/SHA2-256SUMS").decode()
-    expected = next((l.split()[0] for l in sums.splitlines() if l.strip().endswith(" yt-dlp") or l.strip().endswith("*yt-dlp")), None)
+    expected = next(
+        (line.split()[0] for line in sums.splitlines()
+         if line.strip().endswith(" yt-dlp") or line.strip().endswith("*yt-dlp")),
+        None,
+    )
     if not expected or hashlib.sha256(blob).hexdigest() != expected:
         raise EngineError("network", "checksum mismatch")
+
     target = _updated_path()
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(target))
-    with os.fdopen(fd, "wb") as f:
-        f.write(blob)
-    os.replace(tmp, target)
-    if target in sys.path:
-        sys.path.remove(target)
-    sys.path.insert(0, target)
-    for name in [m for m in sys.modules if m == "yt_dlp" or m.startswith("yt_dlp.")]:
-        del sys.modules[name]
-    importlib.invalidate_caches()
-    return {"ok": True, "version": _version(), "updated": True}
+    folder = os.path.dirname(target)
+    os.makedirs(folder, exist_ok=True)
+    backup = target + ".bak"
+    had_previous = os.path.isfile(target)
+    if had_previous:
+        shutil.copy2(target, backup)
+
+    fd, tmp = tempfile.mkstemp(dir=folder)
+    try:
+        with os.fdopen(fd, "wb") as output:
+            output.write(blob)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(tmp, target)
+        if target in sys.path:
+            sys.path.remove(target)
+        sys.path.insert(0, target)
+        for name in [module for module in sys.modules if module == "yt_dlp" or module.startswith("yt_dlp.")]:
+            del sys.modules[name]
+        importlib.invalidate_caches()
+        activated = _version()
+        if _version_key(activated) != _version_key(latest):
+            raise EngineError("unknown", "downloaded yt-dlp version does not match the release")
+        if os.path.exists(backup):
+            os.remove(backup)
+        return {"ok": True, "version": activated, "updated": True}
+    except Exception:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        if had_previous and os.path.exists(backup):
+            os.replace(backup, target)
+        elif os.path.exists(target):
+            os.remove(target)
+        for name in [module for module in sys.modules if module == "yt_dlp" or module.startswith("yt_dlp.")]:
+            del sys.modules[name]
+        importlib.invalidate_caches()
+        raise
 
 
 @_safe
