@@ -72,8 +72,11 @@ def configure(data_dir, qjs_path=None, store=False):
     path = _updated_path()
     if not _store and path:
         backup = path + ".bak"
+        backup_tmp = backup + ".tmp"
         if os.path.isfile(backup):
             os.replace(backup, path)
+        if os.path.isfile(backup_tmp):
+            os.remove(backup_tmp)
         if os.path.isfile(path) and path not in sys.path:
             sys.path.insert(0, path)
         try:
@@ -1307,9 +1310,11 @@ def update():
     folder = os.path.dirname(target)
     os.makedirs(folder, exist_ok=True)
     backup = target + ".bak"
+    backup_tmp = backup + ".tmp"
     had_previous = os.path.isfile(target)
     if had_previous:
-        shutil.copy2(target, backup)
+        shutil.copy2(target, backup_tmp)
+        os.replace(backup_tmp, backup)
 
     fd, tmp = tempfile.mkstemp(dir=folder)
     try:
@@ -1333,6 +1338,8 @@ def update():
     except Exception:
         if os.path.exists(tmp):
             os.remove(tmp)
+        if os.path.exists(backup_tmp):
+            os.remove(backup_tmp)
         if had_previous and os.path.exists(backup):
             os.replace(backup, target)
         elif os.path.exists(target):
