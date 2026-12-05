@@ -43,7 +43,7 @@ object PyBridge {
 
     /** Internal yt-dlp adapter used by EngineRouter; never call the router from here. */
     internal fun ytDlpInfo(ctx: Context, url: String): JSONObject =
-        repairing(ctx) { JSONObject(engine(ctx).callAttr("info", url).toString()) }
+        repairing { JSONObject(engine(ctx).callAttr("info", url).toString()) }
 
     internal fun ytDlpDownload(
         ctx: Context,
@@ -75,7 +75,7 @@ object PyBridge {
     fun version(ctx: Context): String =
         runCatching { JSONObject(engine(ctx).callAttr("version").toString()).optString("version", "?") }.getOrDefault("unavailable")
 
-    private fun repairing(ctx: Context, call: () -> JSONObject): JSONObject {
+    private fun repairing(call: () -> JSONObject): JSONObject {
         // Never replace yt-dlp while another download may be using its modules.
         // Updates are checked separately and applied only from the explicit update action.
         return call()
