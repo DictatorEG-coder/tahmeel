@@ -195,7 +195,12 @@ class EngineChannel(
                         JSONObject().put("ok", false).put("code", "busy")
                             .put("message", "أوقف التحميلات الجارية قبل تحديث المحرك").toString()
                     } else {
-                        val update = PyBridge.update(ctx)
+                        val update = PyBridge.update(ctx, object : ProgressCallback {
+                            override fun onProgress(percent: Double, speed: Double): Boolean {
+                                push("engineUpdateProgress", percent.toInt().coerceIn(0, 100))
+                                return false
+                            }
+                        })
                         if (update.optBoolean("updated")) EngineUpdateNotifications.clear(ctx)
                         update.toString()
                     }
