@@ -155,6 +155,9 @@ class _SettingsPageState extends State<SettingsPage> {
       } else if (result['ok'] == true) {
         await _checkEngineUpdate(silent: true);
         if (mounted) _toast('محرك yt-dlp محدث بالفعل.');
+      } else if (result['code'] == 'busy') {
+        setState(() => _engineStatus = 'تم تأجيل التحديث لوجود تنزيلات جارية. أعد المحاولة بعد انتهائها.');
+        _toast('أوقف التنزيلات الجارية أولًا.');
       } else {
         setState(() => _engineStatus = 'فشل التحديث أو التحقق من سلامته. لم يتم اعتماد النسخة الجديدة.');
         _toast('تعذر تحديث محرك yt-dlp.');
