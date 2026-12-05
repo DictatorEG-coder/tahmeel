@@ -51,7 +51,7 @@ object PyBridge {
         optionId: String,
         outDir: String,
         cb: ProgressCallback,
-    ): JSONObject = repairing(ctx) {
+    ): JSONObject = repairing {
         JSONObject(engine(ctx).callAttr("download", url, optionId, outDir, cb).toString())
     }
 
@@ -62,11 +62,11 @@ object PyBridge {
     }
 
     fun subtitles(ctx: Context, url: String): JSONObject = guarded {
-        repairing(ctx) { JSONObject(engine(ctx).callAttr("subtitles", url).toString()) }
+        repairing { JSONObject(engine(ctx).callAttr("subtitles", url).toString()) }
     }
 
     fun subtitle(ctx: Context, url: String, lang: String, auto: Boolean): JSONObject = guarded {
-        repairing(ctx) { JSONObject(engine(ctx).callAttr("subtitle", url, lang, auto).toString()) }
+        repairing { JSONObject(engine(ctx).callAttr("subtitle", url, lang, auto).toString()) }
     }
 
     fun checkUpdate(ctx: Context): JSONObject = JSONObject(engine(ctx).callAttr("check_update").toString())
