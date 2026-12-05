@@ -80,13 +80,29 @@ def test_failed_activation_restores_previous_engine_file(tmp_path, monkeypatch):
     def fetch(url):
         if url == engine._API_LATEST:
             return json.dumps({"tag_name": "2026.02.01"}).encode("utf-8")
-        if url.endswith("/yt-dlp"):
-            return blob
         if url.endswith("/SHA2-256SUMS"):
-            return f"{checksum}  yt-dlp\n".encode("utf-8")
+            return f"{checksum}  yt-dlp\\n".encode("utf-8")
         raise AssertionError(f"unexpected URL: {url}")
 
+    class FakeResponse:
+        headers = {"Content-Length": str(len(blob))}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self, _size=-1):
+            nonlocal sent
+            if sent:
+                return b""
+            sent = True
+            return blob
+
+    sent = False
     monkeypatch.setattr(engine, "_fetch", fetch)
+    monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *_args, **_kwargs: FakeResponse())
     result = json.loads(engine.update())
 
     assert result["ok"] is False
