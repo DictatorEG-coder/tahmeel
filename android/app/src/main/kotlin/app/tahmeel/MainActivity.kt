@@ -43,6 +43,10 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         acceptReaderIntent(intent)
+        if (intent.getBooleanExtra(EngineUpdateNotifications.EXTRA_OPEN_ENGINE_UPDATES, false)) {
+            engineChannel?.push("engineUpdateTap", true)
+            intent.removeExtra(EngineUpdateNotifications.EXTRA_OPEN_ENGINE_UPDATES)
+        }
     }
 
     private fun acceptReaderIntent(incoming: Intent?) {
