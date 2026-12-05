@@ -1,6 +1,15 @@
+import hashlib
 import json
 
+import pytest
+
 import engine
+
+
+@pytest.fixture(autouse=True)
+def reset_engine_state(monkeypatch):
+    monkeypatch.setattr(engine, "_data_dir", None)
+    monkeypatch.setattr(engine, "_store", False)
 
 
 def _configured(tmp_path, monkeypatch, current="2026.11.23", latest="2026.12.01", store=False):
@@ -45,3 +54,40 @@ def test_store_build_disables_engine_updates(tmp_path, monkeypatch):
     assert result["ok"] is True
     assert result["enabled"] is False
     assert result["update_available"] is False
+
+
+
+def test_failed_activation_restores_previous_engine_file(tmp_path, monkeypatch):
+    calls = {"version": 0}
+
+    def version():
+        calls["version"] += 1
+        if calls["version"] == 1:
+            return "2026.01.01"
+        raise RuntimeError("invalid downloaded zipapp")
+
+    monkeypatch.setattr(engine, "_version", version)
+    engine.configure(str(tmp_path), store=False)
+    target = tmp_path / "ytdlp" / "yt-dlp"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"previous-good-engine")
+    calls["version"] = 0
+
+    blob = b"invalid-but-checksummed-engine"
+    checksum = hashlib.sha256(blob).hexdigest()
+
+    def fetch(url):
+        if url == engine._API_LATEST:
+            return json.dumps({"tag_name": "2026.02.01"}).encode("utf-8")
+        if url.endswith("/yt-dlp"):
+            return blob
+        if url.endswith("/SHA2-256SUMS"):
+            return f"{checksum}  yt-dlp\\n".encode("utf-8")
+        raise AssertionError(f"unexpected URL: {url}")
+
+    monkeypatch.setattr(engine, "_fetch", fetch)
+    result = json.loads(engine.update())
+
+    assert result["ok"] is False
+    assert target.read_bytes() == b"previous-good-engine"
+    assert not (target.parent / "yt-dlp.bak").exists()
