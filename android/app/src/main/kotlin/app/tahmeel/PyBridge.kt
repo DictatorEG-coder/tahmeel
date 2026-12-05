@@ -69,6 +69,8 @@ object PyBridge {
         repairing(ctx) { JSONObject(engine(ctx).callAttr("subtitle", url, lang, auto).toString()) }
     }
 
+    fun checkUpdate(ctx: Context): JSONObject = JSONObject(engine(ctx).callAttr("check_update").toString())
+
     fun update(ctx: Context): JSONObject = JSONObject(engine(ctx).callAttr("update").toString())
     fun version(ctx: Context): String =
         runCatching { JSONObject(engine(ctx).callAttr("version").toString()).optString("version", "?") }.getOrDefault("unavailable")
@@ -86,9 +88,12 @@ object PyBridge {
         if (BuildConfig.STORE) return
         val prefs = ctx.getSharedPreferences("engine", Context.MODE_PRIVATE)
         if (System.currentTimeMillis() - prefs.getLong("last_check", 0L) < DAY_MS) return
-        val res = runCatching { update(ctx) }.getOrNull() ?: return
-        runCatching { engine(ctx); loader(ctx).callAttr("update", dataDir(ctx), appBuild(ctx)) }
-        if (res.optBoolean("ok")) stamp(ctx)
+        val res = runCatching { checkUpdate(ctx) }.getOrNull() ?: return
+        if (!res.optBoolean("ok")) return
+        stamp(ctx)
+        if (res.optBoolean("update_available")) {
+            EngineUpdateNotifications.showAvailable(ctx, res.optString("latest"))
+        }
     }
 
     private fun stamp(ctx: Context) {
