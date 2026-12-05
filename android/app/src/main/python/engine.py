@@ -1245,8 +1245,7 @@ def _version_key(value):
 
 def _latest_release_version():
     data = json.loads(_fetch(_API_LATEST))
-    tag = str(data.get("tag_name") or "").strip()
-    return tag[1:] if tag.lower().startswith("v") else tag
+    return str(data.get("tag_name") or "").strip()
 
 
 @_safe
