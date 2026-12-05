@@ -187,9 +187,18 @@ class EngineChannel(
                 if (BuildConfig.STORE) {
                     JSONObject().put("ok", false).put("message", "engine updates are disabled in this build").toString()
                 } else {
-                    val update = PyBridge.update(ctx)
-                    if (update.optBoolean("updated")) EngineUpdateNotifications.clear(ctx)
-                    update.toString()
+                    val rows = store.list()
+                    val active = (0 until rows.length()).any { index ->
+                        rows.optJSONObject(index)?.optString("status") in setOf("running", "canceling")
+                    }
+                    if (active) {
+                        JSONObject().put("ok", false).put("code", "busy")
+                            .put("message", "أوقف التحميلات الجارية قبل تحديث المحرك").toString()
+                    } else {
+                        val update = PyBridge.update(ctx)
+                        if (update.optBoolean("updated")) EngineUpdateNotifications.clear(ctx)
+                        update.toString()
+                    }
                 }
             }
             "consumeLaunchAction" -> {
