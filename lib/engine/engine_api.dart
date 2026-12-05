@@ -17,7 +17,6 @@ class EngineApi {
       if (call.method == 'engineUpdateTap') _engineUpdateTap.add(true);
     });
     unawaited(_channel.invokeMethod<void>('readerReady'));
-    unawaited(_consumeLaunchAction());
   }
 
   static final EngineApi instance = EngineApi._();
@@ -45,6 +44,8 @@ class EngineApi {
       // A launch action is optional; the app remains usable if the native bridge is unavailable.
     }
   }
+
+  Future<void> consumeLaunchAction() => _consumeLaunchAction();
 
   /// Bumped whenever native code reports a change to any download row.
   final ValueNotifier<int> changes = ValueNotifier<int>(0);
