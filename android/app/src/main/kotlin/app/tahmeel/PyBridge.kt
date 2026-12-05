@@ -71,7 +71,11 @@ object PyBridge {
 
     fun checkUpdate(ctx: Context): JSONObject = JSONObject(engine(ctx).callAttr("check_update").toString())
 
-    fun update(ctx: Context): JSONObject = JSONObject(engine(ctx).callAttr("update").toString())
+    fun update(ctx: Context, progress: ProgressCallback? = null): JSONObject {
+        val module = engine(ctx)
+        val result = if (progress == null) module.callAttr("update") else module.callAttr("update", progress)
+        return JSONObject(result.toString())
+    }
     fun version(ctx: Context): String =
         runCatching { JSONObject(engine(ctx).callAttr("version").toString()).optString("version", "?") }.getOrDefault("unavailable")
 
