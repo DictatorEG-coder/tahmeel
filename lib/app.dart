@@ -43,7 +43,7 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   int _index = 0;
   StreamSubscription<String>? _readerSubscription;
-  StreamSubscription<void>? _engineUpdateSubscription;
+  StreamSubscription<bool>? _engineUpdateSubscription;
 
   @override
   void initState() {
