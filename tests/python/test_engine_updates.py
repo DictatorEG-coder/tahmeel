@@ -101,11 +101,13 @@ def test_failed_activation_restores_previous_engine_file(tmp_path, monkeypatch):
             return blob
 
     sent = False
+    progress = []
     monkeypatch.setattr(engine, "_fetch", fetch)
     monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *_args, **_kwargs: FakeResponse())
-    result = json.loads(engine.update())
+    result = json.loads(engine.update(lambda percent, _speed: progress.append(percent) or False))
 
     assert result["ok"] is False
+    assert progress[-3:] == [85.0, 88.0, 92.0]
     assert target.read_bytes() == b"previous-good-engine"
     assert not (target.parent / "yt-dlp.bak").exists()
 
