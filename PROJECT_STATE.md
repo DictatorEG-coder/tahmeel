@@ -339,3 +339,14 @@ The prior branch changes were reviewed before extending them. The branch must no
 - aria2 and gallery-dl remain excluded pending GPL-2.0-only distribution compatibility approval and verified Android ARM64 builds. NewPipeExtractor and Streamlink are not yet integrated; they require separate compatibility, API, license, and device tests. No standalone FFmpeg binary is bundled; Media3 remains the existing on-device processing path.
 - Verification status at branch creation: GitHub Actions CI and signed Release build are pending. Physical-device notification permission, notification tap, update download, checksum failure, rollback, and YouTube/social downloads still require testing on Android 13. Do not mark these features device-verified until the user tests the signed Release candidate.
 - No merge, stable release, or central manifest publication has been performed.
+
+## Streamlink fallback — 2026-12-08
+
+- Added Streamlink 8.6.3 to the Chaquopy ARM64 dependency set with pinned runtime dependencies. The lxml 5.3.0 CPython 3.13 Android arm64 wheel is present in the Chaquopy package index; this does not replace the need for an actual Gradle build.
+- Added an isolated Python adapter which accepts only HLS and progressive HTTP stream classes. DASH and FFmpeg-muxed stream types are excluded because no standalone FFmpeg binary is bundled.
+- EngineRouter tries Streamlink only after yt-dlp returns `unsupported` or `extractor`; direct HTTP files, torrent links, manga, and successful social extractors keep their existing paths.
+- Live stream capture continues until the user cancels. Streamlink cannot reliably know total bytes for a live stream, so percentage progress is indeterminate; speed is reported and completion is explicit.
+- Added Python tests for stream listing, quality parsing, output writing, cancellation cleanup, unsupported muxed streams, and Streamlink package import.
+- Pending: run the current complete branch through Python, Flutter, and signed Android ARM64 Release CI; inspect Chaquopy dependency resolution; then test supported live sources on a physical Android device. Do not label Streamlink device-verified yet.
+- The earlier signed APK build succeeded and signature verification passed, but artifact upload failed because GitHub Actions artifact storage quota was exhausted. No APK artifact was produced.
+- No merge to main, stable release, or Dictator-Updates publication has occurred.
