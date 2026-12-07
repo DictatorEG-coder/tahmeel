@@ -55,6 +55,26 @@ object PyBridge {
         JSONObject(engine(ctx).callAttr("download", url, optionId, outDir, cb).toString())
     }
 
+    /** Optional Streamlink adapter, invoked only for supported live-stream fallback cases. */
+    internal fun streamlinkInfo(ctx: Context, url: String): JSONObject = guarded {
+        if (!Python.isStarted()) Python.start(AndroidPlatform(ctx.applicationContext))
+        JSONObject(Python.getInstance().getModule("streamlink_engine").callAttr("info", url).toString())
+    }
+
+    internal fun streamlinkDownload(
+        ctx: Context,
+        url: String,
+        optionId: String,
+        outDir: String,
+        cb: ProgressCallback,
+    ): JSONObject = guarded {
+        if (!Python.isStarted()) Python.start(AndroidPlatform(ctx.applicationContext))
+        JSONObject(
+            Python.getInstance().getModule("streamlink_engine")
+                .callAttr("download", url, optionId, outDir, cb).toString()
+        )
+    }
+
     private fun guarded(block: () -> JSONObject): JSONObject = try {
         block()
     } catch (e: Exception) {
