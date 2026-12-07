@@ -1,8 +1,8 @@
-"""Optional Streamlink adapter for supported live/HLS sources.
+"""Optional Streamlink fallback for finite HLS and progressive HTTP sources.
 
-This module is only called after yt-dlp reports an unsupported/extractor failure.
-It deliberately supports HLS and progressive HTTP streams only; DASH/muxed streams
-are skipped because this app does not bundle Streamlink's FFmpeg muxer.
+Live HLS playlists are intentionally rejected: the app's cancel action discards
+partial downloads, so an endless recording would not have a safe stop-and-save flow.
+DASH and FFmpeg-muxed streams are excluded because no FFmpeg binary is bundled.
 """
 import json
 import os
@@ -37,6 +37,31 @@ def _stream_type(stream):
         return type(stream).__name__.lower()
 
 
+def _is_finite(stream):
+    """Reject live HLS playlists because canceled queue items discard partial output."""
+    kind = _stream_type(stream)
+    try:
+        session = stream.session
+        args = dict(getattr(stream, "args", {}) or {})
+        if kind == "hls":
+            response = session.http.get(stream.url, **args)
+            try:
+                return "#EXT-X-ENDLIST" in response.text
+            finally:
+                response.close()
+        if kind in ("http", "httpstream"):
+            response = session.http.head(stream.url, **args)
+            try:
+                size = int(response.headers.get("content-length") or 0)
+                transfer = str(response.headers.get("transfer-encoding") or "").lower()
+                return response.status_code < 400 and size > 0 and "chunked" not in transfer
+            finally:
+                response.close()
+    except Exception:
+        return False
+    return False
+
+
 def _supported_streams(url):
     streams = _session().streams(url)
     return {
@@ -44,6 +69,7 @@ def _supported_streams(url):
         for name, stream in streams.items()
         if _stream_type(stream) in ("hls", "http", "httpstream")
         and type(stream).__name__.lower() not in ("muxedstream", "muxedhlsstream")
+        and _is_finite(stream)
     }
 
 
@@ -56,7 +82,7 @@ def info(url):
     try:
         streams = _supported_streams(url)
         if not streams:
-            return json.dumps({"ok": False, "code": "unsupported", "message": "Streamlink found no compatible HLS/HTTP stream"})
+            return json.dumps({"ok": False, "code": "unsupported", "message": "Streamlink found no compatible finite HLS/HTTP stream"})
         options = []
         for name in streams:
             quality = _quality(name)
@@ -67,7 +93,7 @@ def info(url):
                 "label": name[:32],
                 "size": None,
             })
-        host = urlparse(url).hostname or "Live stream"
+        host = urlparse(url).hostname or "Stream"
         return json.dumps({
             "ok": True,
             "type": "single",
@@ -77,7 +103,7 @@ def info(url):
             "site": "Streamlink",
             "options": options,
             "engine": "streamlink",
-            "live": True,
+            "live": False,
         }, ensure_ascii=False)
     except Exception as error:
         return json.dumps({
@@ -96,25 +122,40 @@ def download(url, option_id, out_dir, progress_cb):
             raise _Canceled()
         streams = _supported_streams(url)
         if not streams:
-            return json.dumps({"ok": False, "code": "unsupported", "message": "No compatible Streamlink stream"})
+            return json.dumps({"ok": False, "code": "unsupported", "message": "No compatible finite Streamlink stream"})
         stream_name = option_id if option_id in streams else ("best" if "best" in streams else next(iter(streams)))
         stream = streams[stream_name]
         stream_kind = _stream_type(stream)
         parsed = urlparse(url)
         host = re.sub(r"[^a-zA-Z0-9_-]+", "_", parsed.hostname or "stream")[:48]
         label = re.sub(r"[^a-zA-Z0-9_-]+", "_", stream_name)[:24]
-        ext = ".ts" if stream_kind == "hls" else os.path.splitext(parsed.path)[1].lower()
-        if ext not in _MEDIA_EXTENSIONS:
-            ext = ".mp4"
         os.makedirs(out_dir, exist_ok=True)
         root = os.path.realpath(out_dir)
-        final_path = os.path.join(root, f"{host}_{label}_{int(time.time())}{ext}")
-        fd, temp_path = tempfile.mkstemp(prefix=".streamlink-", suffix=".part", dir=root)
         started = time.monotonic()
         last_activity = started
         received = 0
         stream_fd = stream.open()
+        if report(-1.0, 0.0):
+            raise _Canceled()
+        first_chunk = stream_fd.read(_CHUNK_SIZE)
+        if not first_chunk:
+            raise ValueError("Streamlink returned an empty stream")
+        now = time.monotonic()
+        if now - last_activity > _IDLE_TIMEOUT:
+            raise TimeoutError("Streamlink stream stalled")
+        last_activity = now
+        if stream_kind == "hls":
+            is_mp4 = len(first_chunk) >= 8 and first_chunk[4:8] == b"ftyp"
+            ext = ".mp4" if is_mp4 else ".ts"
+        else:
+            ext = os.path.splitext(parsed.path)[1].lower()
+            if ext not in _MEDIA_EXTENSIONS:
+                ext = ".mp4"
+        final_path = os.path.join(root, f"{host}_{label}_{time.time_ns()}{ext}")
+        fd, temp_path = tempfile.mkstemp(prefix=".streamlink-", suffix=".part", dir=root)
         with os.fdopen(fd, "wb") as output:
+            output.write(first_chunk)
+            received = len(first_chunk)
             while True:
                 if report(-1.0, 0.0):
                     raise _Canceled()
@@ -124,13 +165,9 @@ def download(url, option_id, out_dir, progress_cb):
                 output.write(chunk)
                 received += len(chunk)
                 now = time.monotonic()
-
                 if now - last_activity > _IDLE_TIMEOUT:
-
                     raise TimeoutError("Streamlink stream stalled")
-
                 last_activity = now
-
                 speed = received / max(0.001, now - started)
                 if report(0.0, speed):
                     raise _Canceled()
@@ -147,7 +184,7 @@ def download(url, option_id, out_dir, progress_cb):
             "title": host,
             "audio_only": False,
             "engine": "streamlink",
-            "live": True,
+            "live": False,
         }, ensure_ascii=False)
     except _Canceled:
         return json.dumps({"ok": False, "code": "canceled", "message": "canceled"})
