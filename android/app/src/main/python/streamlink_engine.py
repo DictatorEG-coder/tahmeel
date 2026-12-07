@@ -124,12 +124,16 @@ def download(url, option_id, out_dir, progress_cb):
                 output.write(chunk)
                 received += len(chunk)
                 now = time.monotonic()
+
+                if now - last_activity > _IDLE_TIMEOUT:
+
+                    raise TimeoutError("Streamlink stream stalled")
+
                 last_activity = now
+
                 speed = received / max(0.001, now - started)
                 if report(0.0, speed):
                     raise _Canceled()
-                if now - last_activity > _IDLE_TIMEOUT:
-                    raise TimeoutError("Streamlink stream stalled")
             output.flush()
             os.fsync(output.fileno())
         if received <= 0:
