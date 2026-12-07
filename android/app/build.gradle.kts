@@ -111,6 +111,15 @@ chaquopy {
             install("websocket-client==1.9.0")
             install("urllib3==2.5.0")
             install("typing-extensions==4.15.0")
+            // Transitive pure-Python dependencies are explicit because this block uses --no-deps.
+            install("attrs==26.1.0")
+            install("sortedcontainers==2.4.0")
+            install("outcome==1.3.0.post0")
+            install("sniffio==1.3.1")
+            install("wsproto==1.3.2")
+            install("h11==0.16.0")
+            install("charset-normalizer==3.5.3")
+            install("idna==3.21")
         }
     }
 }
