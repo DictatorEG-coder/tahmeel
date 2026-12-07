@@ -48,6 +48,10 @@ object EngineRouter {
         outDir: String,
         callback: ProgressCallback,
     ): JSONObject {
+        if (optionId.startsWith("streamlink:")) {
+            return PyBridge.streamlinkDownload(ctx, source, optionId, outDir, callback)
+        }
+
         if (TorrentEngine.accepts(source)) {
             return TorrentEngine.download(ctx, source, optionId, outDir, callback)
         }
