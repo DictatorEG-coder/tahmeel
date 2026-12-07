@@ -343,10 +343,10 @@ The prior branch changes were reviewed before extending them. The branch must no
 ## Streamlink fallback — 2026-12-08
 
 - Added Streamlink 8.6.3 to the Chaquopy ARM64 dependency set with pinned runtime dependencies. The lxml 5.3.0 CPython 3.13 Android arm64 wheel is present in the Chaquopy package index; this does not replace the need for an actual Gradle build.
-- Added an isolated Python adapter which accepts only HLS and progressive HTTP stream classes. DASH and FFmpeg-muxed stream types are excluded because no standalone FFmpeg binary is bundled.
+- Added an isolated Python adapter which accepts only finite HLS VOD and progressive HTTP stream classes. Live HLS playlists are rejected because the current queue's cancel action deletes partial output and there is no stop-and-save recording flow. DASH and FFmpeg-muxed stream types are excluded because no standalone FFmpeg binary is bundled.
 - EngineRouter tries Streamlink only after yt-dlp returns `unsupported` or `extractor`; direct HTTP files, torrent links, manga, and successful social extractors keep their existing paths.
-- Live stream capture continues until the user cancels. Streamlink cannot reliably know total bytes for a live stream, so percentage progress is indeterminate; speed is reported and completion is explicit.
-- Added Python tests for stream listing, quality parsing, output writing, cancellation cleanup, unsupported muxed streams, and Streamlink package import.
+- Finite HLS/HTTP sources are downloaded to a temporary file and atomically finalized. Live HLS is not offered until a dedicated record/stop-and-save interaction exists.
+- Added Python tests for stream listing, quality parsing, live-versus-VOD HLS detection, output writing, cancellation cleanup, unsupported muxed streams, and Streamlink session initialization.
 - Pending: run the current complete branch through Python, Flutter, and signed Android ARM64 Release CI; inspect Chaquopy dependency resolution; then test supported live sources on a physical Android device. Do not label Streamlink device-verified yet.
 - The earlier signed APK build succeeded and signature verification passed, but artifact upload failed because GitHub Actions artifact storage quota was exhausted. No APK artifact was produced.
 - No merge to main, stable release, or Dictator-Updates publication has occurred.
