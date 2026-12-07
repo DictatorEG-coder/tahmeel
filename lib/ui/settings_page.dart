@@ -269,7 +269,7 @@ class _SettingsPageState extends State<SettingsPage> {
         _engineRow(p, 'استخراج HLS الاحتياطي', 'Streamlink 8.6.3'),
         _engineRow(p, 'معالجة الوسائط', 'Media3'),
         Text(
-          'يُستخدم Streamlink كمحرك احتياطي للمصادر المحددة ذات النهاية فقط عند تعذر الاستخراج عبر yt-dlp. البث الحي غير مفعّل حاليًا.',
+          'يُستخدم Streamlink للمصادر المحددة ذات النهاية عند تعذر الاستخراج عبر yt-dlp. البث الحي غير مفعّل، وتحديثه يصل مع إصدار جديد من التطبيق.',
           style: TextStyle(color: p.mute, fontSize: 11.5, height: 1.45),
         ),
       ],
