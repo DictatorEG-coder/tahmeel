@@ -47,7 +47,7 @@ def test_info_lists_only_supported_non_muxed_streams(monkeypatch):
     assert result["ok"] is True
     assert result["engine"] == "streamlink"
     assert result["live"] is False
-    assert [item["id"] for item in result["options"]] == ["best", "1080p"]
+    assert [item["id"] for item in result["options"]] == ["streamlink:best", "streamlink:1080p"]
     assert result["options"][1]["quality"] == 1080
 
 
@@ -63,7 +63,7 @@ def test_download_writes_stream_to_atomic_ts_file(tmp_path, monkeypatch):
     result = json.loads(
         streamlink_engine.download(
             "https://example.test/vod",
-            "best",
+            "streamlink:best",
             str(tmp_path),
             lambda percent, speed: progress.append((percent, speed)) or False,
         )
