@@ -96,6 +96,8 @@ chaquopy {
             install("pycparser")
             install("certifi")
             install("pycryptodomex==3.21.0")
+            // Streamlink imports Crypto.* (pycryptodome); yt-dlp uses the separate Cryptodome.* namespace.
+            install("pycryptodome==3.21.0")
             // Streamlink is an optional live-stream extractor; pin its Android-compatible runtime set.
             // lxml 5.3.0 has a CPython 3.13 Android arm64 wheel in the Chaquopy wheel index.
             install("streamlink==8.6.3")
