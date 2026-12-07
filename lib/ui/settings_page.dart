@@ -266,10 +266,10 @@ class _SettingsPageState extends State<SettingsPage> {
         Divider(height: 18, color: p.line),
         _engineRow(p, 'التحميل المباشر', 'مدمج'),
         _engineRow(p, 'BitTorrent', 'libtorrent4j'),
-        _engineRow(p, 'البث المباشر الاحتياطي', 'Streamlink 8.6.3'),
+        _engineRow(p, 'استخراج HLS الاحتياطي', 'Streamlink 8.6.3'),
         _engineRow(p, 'معالجة الوسائط', 'Media3'),
         Text(
-          'يُستخدم Streamlink للبث المدعوم فقط عند تعذر الاستخراج عبر yt-dlp. تحديثه والمحركات المدمجة يصل مع إصدار جديد من التطبيق.',
+          'يُستخدم Streamlink كمحرك احتياطي للمصادر المحددة ذات النهاية فقط عند تعذر الاستخراج عبر yt-dlp. البث الحي غير مفعّل حاليًا.',
           style: TextStyle(color: p.mute, fontSize: 11.5, height: 1.45),
         ),
       ],
