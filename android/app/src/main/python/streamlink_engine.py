@@ -87,7 +87,7 @@ def info(url):
         for name in streams:
             quality = _quality(name)
             options.append({
-                "id": name,
+                "id": f"streamlink:{name}",
                 "kind": "video",
                 "quality": quality,
                 "label": name[:32],
@@ -123,7 +123,8 @@ def download(url, option_id, out_dir, progress_cb):
         streams = _supported_streams(url)
         if not streams:
             return json.dumps({"ok": False, "code": "unsupported", "message": "No compatible finite Streamlink stream"})
-        stream_name = option_id if option_id in streams else ("best" if "best" in streams else next(iter(streams)))
+        requested_name = option_id.removeprefix("streamlink:")
+        stream_name = requested_name if requested_name in streams else ("best" if "best" in streams else next(iter(streams)))
         stream = streams[stream_name]
         stream_kind = _stream_type(stream)
         parsed = urlparse(url)
