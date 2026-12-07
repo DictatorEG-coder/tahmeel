@@ -96,6 +96,19 @@ chaquopy {
             install("pycparser")
             install("certifi")
             install("pycryptodomex==3.21.0")
+            // Streamlink is an optional live-stream extractor; pin its Android-compatible runtime set.
+            // lxml 5.3.0 has a CPython 3.13 Android arm64 wheel in the Chaquopy wheel index.
+            install("streamlink==8.6.3")
+            install("lxml==5.3.0")
+            install("isodate==0.7.2")
+            install("pycountry==24.6.1")
+            install("PySocks==1.7.1")
+            install("requests==2.32.5")
+            install("trio==0.30.0")
+            install("trio-websocket==0.12.2")
+            install("websocket-client==1.9.0")
+            install("urllib3==2.5.0")
+            install("typing-extensions==4.15.0")
         }
     }
 }
