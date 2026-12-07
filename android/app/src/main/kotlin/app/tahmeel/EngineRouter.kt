@@ -10,8 +10,8 @@ import java.util.Locale
  * Chooses a compatible transfer engine and applies bounded fallback.
  *
  * Torrent sources are deliberately isolated: a web URL cannot be converted into
- * a torrent fallback. HLS/DASH and watch pages remain with yt-dlp, whose Python
- * path already performs bounded embedded-player discovery.
+ * a torrent fallback. Watch pages and manifests try yt-dlp first; Streamlink is
+ * considered only after unsupported/extractor failures and only for finite streams.
  */
 object EngineRouter {
     private val mediaExtensions = setOf(
@@ -131,7 +131,7 @@ object EngineRouter {
             .put("ok", false)
             .put("code", code)
             .put("message", listOf(firstMessage, secondMessage).filter { it.isNotBlank() }.joinToString(" · ").take(500))
-            .put("diagnostic", "Tried direct HTTP and yt-dlp fallback")
+            .put("diagnostic", "Tried compatible HTTP and extractor fallbacks")
     }
 
     private fun failure(code: String, error: Throwable?, message: String? = null) = JSONObject()
