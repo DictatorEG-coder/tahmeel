@@ -350,3 +350,11 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Pending: run the current complete branch through Python, Flutter, and signed Android ARM64 Release CI; inspect Chaquopy dependency resolution; then test supported live sources on a physical Android device. Do not label Streamlink device-verified yet.
 - The earlier signed APK build succeeded and signature verification passed, but artifact upload failed because GitHub Actions artifact storage quota was exhausted. No APK artifact was produced.
 - No merge to main, stable release, or Dictator-Updates publication has occurred.
+
+## Latest verification checkpoint — 2026-12-08
+
+- The current Python CI run reports **70 passed**. This includes the finite/live HLS checks, Streamlink session initialization, namespaced format IDs, output finalization, and cancellation cleanup.
+- Flutter analyze and tests passed on run `47940636967` before the final metadata/notice-only edits. The newest run `47940857532` has passed Python and is still running Flutter setup/tests.
+- Signed Android ARM64 Release build and signature verification remain pending on the newest source. Earlier parallel Release attempts are still in progress; do not treat them as completed.
+- Added Streamlink and its runtime dependency license entries to `THIRD_PARTY_NOTICES.md`. `pycountry==24.6.1` is LGPL-2.1-only and unmodified; preserve its source/license notice when redistributing.
+- Active review is draft PR #25. PR #24 was closed as superseded. No merge, APK publication, or Dictator-Updates publication has occurred.
