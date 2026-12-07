@@ -83,12 +83,14 @@ def info(url):
         streams = _supported_streams(url)
         if not streams:
             return json.dumps({"ok": False, "code": "unsupported", "message": "Streamlink found no compatible finite HLS/HTTP stream"})
+        source_ext = os.path.splitext(urlparse(url).path)[1].lower()
+        media_kind = "audio" if source_ext in {".mp3", ".m4a", ".aac", ".ogg", ".opus"} else "video"
         options = []
         for name in streams:
             quality = _quality(name)
             options.append({
                 "id": f"streamlink:{name}",
-                "kind": "video",
+                "kind": media_kind,
                 "quality": quality,
                 "label": name[:32],
                 "size": None,
@@ -183,7 +185,7 @@ def download(url, option_id, out_dir, progress_cb):
             "ok": True,
             "files": [final_path],
             "title": host,
-            "audio_only": False,
+            "audio_only": ext in {".mp3", ".m4a", ".aac", ".ogg", ".opus"},
             "engine": "streamlink",
             "live": False,
         }, ensure_ascii=False)
