@@ -114,3 +114,8 @@ def test_no_compatible_stream_returns_unsupported(monkeypatch):
 
     assert result["ok"] is False
     assert result["code"] == "unsupported"
+
+def test_streamlink_package_imports():
+    from streamlink import Streamlink
+
+    assert callable(Streamlink)
