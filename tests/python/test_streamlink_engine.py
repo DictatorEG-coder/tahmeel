@@ -1,0 +1,116 @@
+import io
+import json
+
+import streamlink_engine
+
+
+class FakeHLSStream:
+    @classmethod
+    def shortname(cls):
+        return "hls"
+
+    def open(self):
+        return io.BytesIO(b"fake transport stream")
+
+
+class FakeMuxedStream:
+    @classmethod
+    def shortname(cls):
+        return "muxed-hls"
+
+    def open(self):
+        return io.BytesIO(b"must not be selected")
+
+
+class FakeSession:
+    def __init__(self, streams):
+        self._streams = streams
+
+    def streams(self, _url):
+        return self._streams
+
+
+def test_info_lists_only_supported_non_muxed_streams(monkeypatch):
+    monkeypatch.setattr(
+        streamlink_engine,
+        "_session",
+        lambda: FakeSession({
+            "best": FakeHLSStream(),
+            "1080p": FakeHLSStream(),
+            "muxed": FakeMuxedStream(),
+        }),
+    )
+
+    result = json.loads(streamlink_engine.info("https://example.test/live"))
+
+    assert result["ok"] is True
+    assert result["engine"] == "streamlink"
+    assert result["live"] is True
+    assert [item["id"] for item in result["options"]] == ["best", "1080p"]
+    assert result["options"][1]["quality"] == 1080
+
+
+def test_download_writes_stream_to_atomic_ts_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        streamlink_engine,
+        "_session",
+        lambda: FakeSession({"best": FakeHLSStream()}),
+    )
+    progress = []
+
+    result = json.loads(
+        streamlink_engine.download(
+            "https://example.test/live",
+            "best",
+            str(tmp_path),
+            lambda percent, speed: progress.append((percent, speed)) or False,
+        )
+    )
+
+    assert result["ok"] is True
+    output = tmp_path / result["files"][0].split("/")[-1]
+    assert output.suffix == ".ts"
+    assert output.read_bytes() == b"fake transport stream"
+    assert progress[0][0] == -1.0
+    assert progress[-1][0] == 100.0
+    assert not list(tmp_path.glob(".streamlink-*.part"))
+
+
+def test_cancelled_download_removes_temporary_output(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        streamlink_engine,
+        "_session",
+        lambda: FakeSession({"best": FakeHLSStream()}),
+    )
+    calls = {"count": 0}
+
+    def cancel_after_start(_percent, _speed):
+        calls["count"] += 1
+        return calls["count"] >= 2
+
+    result = json.loads(
+        streamlink_engine.download(
+            "https://example.test/live",
+            "best",
+            str(tmp_path),
+            cancel_after_start,
+        )
+    )
+
+    assert result["ok"] is False
+    assert result["code"] == "canceled"
+    assert not list(tmp_path.glob("*"))
+    assert not list(tmp_path.glob(".streamlink-*.part"))
+
+
+def test_no_compatible_stream_returns_unsupported(monkeypatch):
+    monkeypatch.setattr(
+        streamlink_engine,
+        "_session",
+        lambda: FakeSession({"muxed": FakeMuxedStream()}),
+    )
+
+    result = json.loads(streamlink_engine.info("https://example.test/live"))
+
+    assert result["ok"] is False
+    assert result["code"] == "unsupported"
