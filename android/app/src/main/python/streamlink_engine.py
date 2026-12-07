@@ -43,11 +43,12 @@ def _supported_streams(url):
         str(name): stream
         for name, stream in streams.items()
         if _stream_type(stream) in ("hls", "http", "httpstream")
+        and type(stream).__name__.lower() not in ("muxedstream", "muxedhlsstream")
     }
 
 
 def _quality(name):
-    match = re.search(r"(?<!\\d)(\\d{3,4})p?(?!\\d)", str(name).lower())
+    match = re.search(r"(?<!\d)(\d{3,4})p?(?!\d)", str(name).lower())
     return int(match.group(1)) if match else 0
 
 
@@ -107,7 +108,7 @@ def download(url, option_id, out_dir, progress_cb):
             ext = ".mp4"
         os.makedirs(out_dir, exist_ok=True)
         root = os.path.realpath(out_dir)
-        final_path = os.path.join(root, f"{host}_{label}{ext}")
+        final_path = os.path.join(root, f"{host}_{label}_{int(time.time())}{ext}")
         fd, temp_path = tempfile.mkstemp(prefix=".streamlink-", suffix=".part", dir=root)
         started = time.monotonic()
         last_activity = started
