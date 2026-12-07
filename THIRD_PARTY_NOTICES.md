@@ -37,6 +37,10 @@ Tahmeel ships with the following components. Each keeps its own license.
 | [charset-normalizer](https://github.com/jawah/charset_normalizer) | Requests dependency | MIT |
 | [idna](https://github.com/kjd/idna) | Internationalized domain support | BSD-3-Clause |
 
-## Additional license note\n\n- `pycountry==24.6.1` is unmodified and distributed under LGPL-2.1-only. Its source is available at [pycountry](https://github.com/pycountry/pycountry), and the license text is available at [GNU LGPL 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html). Preserve this notice and license when redistributing the APK.\n\n## Nazzel
+## Additional license note
+
+- `pycountry==24.6.1` is unmodified and distributed under LGPL-2.1-only. Its source is available at [pycountry](https://github.com/pycountry/pycountry), and the license text is available at [GNU LGPL 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html). Preserve this notice and license when redistributing the APK.
+
+## Nazzel
 
 Tahmeel is derived from Nazzel, Copyright (c) 2026 Zaky1m, released under the MIT License (see LICENSE).
