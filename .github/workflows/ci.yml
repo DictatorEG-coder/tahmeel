@@ -97,7 +97,7 @@ jobs:
           name: tahmeel-release-${{ github.sha }}
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
 
   publish-central:
     if: github.event_name == 'workflow_dispatch' && inputs.publish_to_central == true
