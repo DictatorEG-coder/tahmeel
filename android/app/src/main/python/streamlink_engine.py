@@ -136,7 +136,6 @@ def download(url, option_id, out_dir, progress_cb):
         os.makedirs(out_dir, exist_ok=True)
         root = os.path.realpath(out_dir)
         started = time.monotonic()
-        last_activity = started
         received = 0
         stream_fd = stream.open()
         if report(-1.0, 0.0):
@@ -145,7 +144,6 @@ def download(url, option_id, out_dir, progress_cb):
         if not first_chunk:
             raise ValueError("Streamlink returned an empty stream")
         now = time.monotonic()
-        last_activity = now
         if stream_kind == "hls":
             is_mp4 = len(first_chunk) >= 8 and first_chunk[4:8] == b"ftyp"
             ext = ".mp4" if is_mp4 else ".ts"
