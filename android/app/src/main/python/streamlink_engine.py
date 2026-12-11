@@ -25,8 +25,7 @@ def _session():
     from streamlink import Streamlink
 
     session = Streamlink()
-    session.set_option("stream-timeout", 15)
-    session.set_option("hls-live-edge", 3)
+    # Streamlink enforces this timeout inside its blocking stream read, unlike a\n    # wall-clock check performed only after read() returns. Keep it aligned with\n    # our watchdog so a stalled transport cannot hold the worker indefinitely.\n    session.set_option("stream-timeout", _IDLE_TIMEOUT)\n    session.set_option("http-timeout", 20)\n    session.set_option("stream-segment-timeout", 15)\n    session.set_option("hls-live-edge", 3)
     return session
 
 
@@ -144,8 +143,6 @@ def download(url, option_id, out_dir, progress_cb):
         if not first_chunk:
             raise ValueError("Streamlink returned an empty stream")
         now = time.monotonic()
-        if now - last_activity > _IDLE_TIMEOUT:
-            raise TimeoutError("Streamlink stream stalled")
         last_activity = now
         if stream_kind == "hls":
             is_mp4 = len(first_chunk) >= 8 and first_chunk[4:8] == b"ftyp"
@@ -168,8 +165,6 @@ def download(url, option_id, out_dir, progress_cb):
                 output.write(chunk)
                 received += len(chunk)
                 now = time.monotonic()
-                if now - last_activity > _IDLE_TIMEOUT:
-                    raise TimeoutError("Streamlink stream stalled")
                 last_activity = now
                 speed = received / max(0.001, now - started)
                 if report(0.0, speed):
