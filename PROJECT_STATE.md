@@ -1,9 +1,9 @@
 # PROJECT_STATE — Tahmeel
 
-Last reviewed: 2026-12-02
-Working branch: dictator/stability-feature-foundation
+Last reviewed: 2026-12-12
+Working branch: dictator/engine-update-center-verified
 Base branch: main
-Pull request: #16 (draft; not merged)
+Pull request: #25 (draft; not merged)
 
 ## Non-negotiable Dictator project rules
 
@@ -358,3 +358,20 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Signed Android ARM64 Release build and signature verification remain pending on the newest source. Earlier parallel Release attempts are still in progress; do not treat them as completed.
 - Added Streamlink and its runtime dependency license entries to `THIRD_PARTY_NOTICES.md`. `pycountry==24.6.1` is LGPL-2.1-only and unmodified; preserve its source/license notice when redistributing.
 - Active review is draft PR #25. PR #24 was closed as superseded. No merge, APK publication, or Dictator-Updates publication has occurred.
+
+
+## Review continuation — 2026-12-12
+
+- Reopened PR #25 and reviewed its current metadata, changed-file list, CI workflow, EngineRouter, EngineUpdateWorker, EngineUpdateNotifications, EngineChannel, PyBridge, MainActivity, yt-dlp updater, Streamlink adapter, Settings integration, tests, and engine evaluation notes.
+- PR #25 remains open, draft, and unmerged. Head commit: 03cbde1acec173c4b1fb163250fdbcc85d011cf4. It changes 20 files (+1,202 / -88). Base is main at 4901dd62fd4d8745c78d99dc789602f1384bb0ba.
+- Recorded automated evidence: Python suite 70 passed. Flutter analyze/tests passed on earlier run 47940636967 before final metadata/license-note edits. CI run 47941289122 completed with failure at signed APK artifact upload because GitHub Actions artifact storage quota was exhausted; do not treat this as a successful distributable artifact.
+- CI currently builds a signed ARM64 Release APK using the existing repository signing secrets and verifies its signature, then attempts to upload a 14-day Actions artifact. The artifact quota issue must be resolved before relying on this path for device-test APK delivery. Do not delete existing artifacts or change signing material without review.
+- yt-dlp update center checks upstream metadata, downloads to a temporary file, verifies SHA-256 from the same upstream GitHub release over HTTPS, checks the activated version, and attempts rollback on activation failure/interruption. The checksum is not an independent publisher signature; the trust boundary still includes the upstream GitHub release and TLS.
+- The separate signed Python patch loader remains disabled because loader.py still contains a placeholder Ed25519 public key. Do not enable it or accept downloaded Python patches until a real public key is provisioned and its matching private key is protected in Actions secrets.
+- Streamlink 8.6.3 is an optional fallback after yt-dlp reports unsupported/extractor. The adapter accepts finite HLS VOD and progressive HTTP streams; live HLS, DASH, and FFmpeg-muxed streams are excluded. Python tests use mocked/fake stream objects; Android ARM64 dependency resolution, signed build on current source, and physical-device tests remain pending.
+- Review finding to address before treating Streamlink as reliable: streamlink_engine.py checks _IDLE_TIMEOUT only after stream_fd.read() returns. A blocking read can therefore remain stuck beyond the intended idle timeout unless the underlying Streamlink transport enforces a finite read timeout. Add an explicit bounded-read/cancellation test and implementation before promoting this adapter.
+- The notification path has both warm-start event delivery and cold-start launch-action consumption; Android 13 notification permission and tap-to-update behavior still require physical-device verification.
+- aria2 and gallery-dl remain excluded pending GPL-2.0-only distribution review and verified Android ARM64 builds. No standalone FFmpeg binary is bundled; Media3 remains the current on-device media-processing path.
+- No merge to main, stable release, APK publication, or Dictator-Updates publication has occurred. No app signing keys were generated or changed.
+- Pending archive review: VideoDownloaderProMax-Setup-7.3.0.zip is attached in the conversation, but its contents have not yet been inspected because data analysis is temporarily unavailable. Do not infer its internal features from its filename.
+- Next: fix the Streamlink blocking-read timeout, resolve artifact storage without destructive cleanup, obtain a signed candidate APK, then run Android 13 physical-device tests for notification/update/rollback and representative legal public media. Keep PR #25 draft until all release gates are satisfied.
