@@ -168,5 +168,48 @@ def test_vod_hls_playlist_is_accepted():
 def test_streamlink_session_initializes():
     session = streamlink_engine._session()
 
-    assert session.get_option("stream-timeout") == 15
+    assert session.get_option("stream-timeout") == streamlink_engine._IDLE_TIMEOUT
+    assert session.get_option("http-timeout") == 20
+    assert session.get_option("stream-segment-timeout") == 15
     assert session.get_option("hls-live-edge") == 3
+
+
+
+def test_blocking_read_timeout_fails_cleanly_and_removes_partial_file(tmp_path, monkeypatch):
+    class StalledStream(FakeHLSStream):
+        def open(self):
+            class Reader:
+                def __init__(self):
+                    self.calls = 0
+
+                def read(self, _size):
+                    self.calls += 1
+                    if self.calls == 1:
+                        return b"initial-data"
+                    raise TimeoutError("read timed out")
+
+                def close(self):
+                    pass
+
+            return Reader()
+
+    monkeypatch.setattr(streamlink_engine, "_is_finite", lambda _stream: True)
+    monkeypatch.setattr(
+        streamlink_engine,
+        "_session",
+        lambda: FakeSession({"best": StalledStream()}),
+    )
+
+    result = json.loads(
+        streamlink_engine.download(
+            "https://example.test/vod",
+            "streamlink:best",
+            str(tmp_path),
+            lambda _percent, _speed: False,
+        )
+    )
+
+    assert result["ok"] is False
+    assert result["code"] == "network"
+    assert not list(tmp_path.glob("*"))
+    assert not list(tmp_path.glob(".streamlink-*.part"))
