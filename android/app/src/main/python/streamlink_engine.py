@@ -25,7 +25,9 @@ def _session():
     from streamlink import Streamlink
 
     session = Streamlink()
-    # Streamlink enforces this timeout inside its blocking stream read, unlike a\n    # wall-clock check performed only after read() returns. Keep it aligned with\n    # our watchdog so a stalled transport cannot hold the worker indefinitely.\n    session.set_option("stream-timeout", _IDLE_TIMEOUT)\n    session.set_option("http-timeout", 20)\n    session.set_option("stream-segment-timeout", 15)\n    session.set_option("hls-live-edge", 3)
+    # Streamlink enforces this timeout inside its blocking stream read, unlike a
+    # wall-clock check performed only after read() returns. Keep it aligned with
+    # our watchdog so a stalled transport cannot hold the worker indefinitely.\n    session.set_option("stream-timeout", _IDLE_TIMEOUT)\n    session.set_option("http-timeout", 20)\n    session.set_option("stream-segment-timeout", 15)\n    session.set_option("hls-live-edge", 3)
     return session
 
 
