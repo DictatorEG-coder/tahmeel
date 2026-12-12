@@ -375,3 +375,10 @@ The prior branch changes were reviewed before extending them. The branch must no
 - No merge to main, stable release, APK publication, or Dictator-Updates publication has occurred. No app signing keys were generated or changed.
 - Pending archive review: VideoDownloaderProMax-Setup-7.3.0.zip is attached in the conversation, but its contents have not yet been inspected because data analysis is temporarily unavailable. Do not infer its internal features from its filename.
 - Next: fix the Streamlink blocking-read timeout, resolve artifact storage without destructive cleanup, obtain a signed candidate APK, then run Android 13 physical-device tests for notification/update/rollback and representative legal public media. Keep PR #25 draft until all release gates are satisfied.
+
+
+## CI failure correction — 2026-12-12
+
+- Latest PR CI run 48893802629 found 70 Python tests passing and one failure: the Streamlink session timeout assertion still read the default 60 seconds instead of the configured 90 seconds. Flutter format, analyze, and tests passed; Android Release and central publication jobs were skipped because the engine job failed.
+- Root cause: an escaped literal `\\n` had been committed inside the Streamlink explanatory comment, causing the following `session.set_option(...)` statements to remain part of the comment. Corrected the source to use a real line break in commit 989429c7321610130785c2d257a482c303016d2e.
+- The correction is pushed to the existing draft PR branch. Await the new CI run; do not merge or distribute until Python, Flutter, signed Android ARM64 Release build, APK signature verification, and artifact upload all pass. Physical Android 13 update and download tests remain mandatory before calling the candidate ready.
