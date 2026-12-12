@@ -384,3 +384,10 @@ The prior branch changes were reviewed before extending them. The branch must no
 - The correction is pushed to the existing draft PR branch. Await the new CI run; do not merge or distribute until Python, Flutter, signed Android ARM64 Release build, APK signature verification, and artifact upload all pass. Physical Android 13 update and download tests remain mandatory before calling the candidate ready.
 
 - Added the candidate branch to the CI workflow's push branch filter in commit 34ca38ae057dd25a61e8e6c3112ff724b1d16519, so pushes to this development branch explicitly request CI as well as pull-request events. The GitHub run-list endpoint has not yet returned a run for the latest push; verification remains pending.
+
+
+## CI rerun correction — 2026-12-12
+
+- CI run 48918179993 confirmed Flutter checks pass, but Python test collection failed with a SyntaxError: the four Streamlink `session.set_option(...)` calls still contained literal escaped newline characters. This means the earlier correction note overstated the fix; the actual source was still malformed.
+- Corrected the four calls to separate physical Python lines in commit 131089a607cae7f10787f74e81ee8a134062d267. Await CI for this exact commit; no APK was built because the Android Release job was skipped after the Python failure.
+- Keep PR #25 draft and main untouched. Do not publish until Python, Flutter, signed ARM64 APK build, signature verification, and artifact upload pass, followed by physical Android 13 testing.
