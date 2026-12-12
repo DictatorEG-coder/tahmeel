@@ -325,6 +325,19 @@ class EngineChannel(
                 MediaSaver.setTree(ctx, null)
                 result.success(MediaSaver.label(ctx))
             }
+            "openReader" -> background(result) {
+                val row = store.get(call.argument<String>("id")!!) ?: error("عنصر التنزيل غير موجود")
+                require(row.optString("status") == "done") { "الفصل لم يكتمل تنزيله بعد" }
+                val path = row.optString("path").takeIf { it.isNotBlank() && it != "null" }
+                    ?: error("مسار الفصل غير متاح")
+                val file = File(path).canonicalFile
+                require(file.isFile && file.length() > 0L &&
+                    (file.extension.equals("cbz", true) || file.extension.equals("zip", true))) {
+                    "هذا التنزيل ليس ملف مانجا صالحًا"
+                }
+                push("openReaderPath", file.absolutePath)
+                true
+            }
             "open" -> result.success(viewOrShare(call.argument<String>("id")!!, share = false))
             "share" -> result.success(viewOrShare(call.argument<String>("id")!!, share = true))
             "sharedUrl" -> result.success(sharedUrl)
