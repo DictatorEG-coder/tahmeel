@@ -7,6 +7,16 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- Reader: a searchable in-app library for downloaded CBZ manga chapters, with direct opening in the built-in reader.
+- Playback: a built-in Media3 player for completed video and audio downloads.
+
+### Changed
+- Telegram floating banner now identifies the channel as the source for updates and new releases.
+- Manga chapter URLs ending in numeric segments are classified as chapter pages, not series catalogues.
+- Manga chapter archive downloads are capped below the reader's safe archive-size limit for low-memory devices.
+
+
+### Added
 
 - Settings: number of simultaneous downloads (1 to 4, default 2)
 
