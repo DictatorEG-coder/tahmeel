@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, dictator/engine-update-center-verified]
+    branches: [main, dictator/engine-update-center-verified, dictator/pro-max-site-reader-player]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -38,7 +38,7 @@ jobs:
       - run: python -m pytest -q tests/python
 
   android-release:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/dictator/engine-update-center-verified')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/dictator/engine-update-center-verified' || github.ref == 'refs/heads/dictator/pro-max-site-reader-player')
     runs-on: ubuntu-latest
     needs: [flutter, engine]
     permissions:
