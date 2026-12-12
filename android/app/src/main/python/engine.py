@@ -596,8 +596,12 @@ def _gallery_info(page_url):
     parsed_url = urlparse(page_url)
     path = parsed_url.path.lower()
     query = parsed_url.query.lower()
-    path_marker = any(token in path for token in ("chapter", "chap-", "reader", "read/"))
-    collection_path = any(token in path for token in ("/manga/", "/comic/", "/comics/"))
+    # Manga sites commonly use /manga/<slug>/<number>/ for a chapter without
+    # spelling "chapter" in the URL. Treat a numeric final segment as a reader page,
+    # otherwise the page can be mistaken for a series catalogue.
+    numeric_chapter = bool(re.search(r"/\\d+/?$", path))
+    path_marker = numeric_chapter or any(token in path for token in ("chapter", "chap-", "reader", "read/"))
+    collection_path = any(token in path for token in ("/manga/", "/comic/", "/comics/")) and not numeric_chapter
     query_marker = "chapter=" in query or "chap=" in query
     if not (path_marker or collection_path or query_marker):
         return None
