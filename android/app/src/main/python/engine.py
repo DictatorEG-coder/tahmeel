@@ -587,8 +587,10 @@ _GALLERY_MIME_EXT = {
     "image/avif": ".avif", "image/gif": ".gif",
 }
 _GALLERY_MAX_PAGES = 300
-_GALLERY_MAX_PAGE_BYTES = 40 * 1024 * 1024
-_GALLERY_MAX_TOTAL_BYTES = 600 * 1024 * 1024
+# ReaderParser currently caps structured archives at 50 MiB and reads the archive
+# before decoding pages. Keep gallery archives below that limit for low-memory phones.
+_GALLERY_MAX_PAGE_BYTES = 8 * 1024 * 1024
+_GALLERY_MAX_TOTAL_BYTES = 48 * 1024 * 1024
 
 
 def _gallery_info(page_url):
