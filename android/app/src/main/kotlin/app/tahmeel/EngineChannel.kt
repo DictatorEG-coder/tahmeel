@@ -355,6 +355,20 @@ class EngineChannel(
                 push("openReaderPath", file.absolutePath)
                 true
             }
+            "playInternal" -> background(result) {
+                val row = store.get(call.argument<String>("id")!!) ?: error("عنصر التنزيل غير موجود")
+                require(row.optString("status") == "done") { "الملف لم يكتمل تنزيله بعد" }
+                val mime = row.optString("mime")
+                require(mime.startsWith("video/") || mime.startsWith("audio/")) { "صيغة الملف لا يدعمها المشغل الداخلي" }
+                val uri = row.optString("path").takeIf { it.isNotBlank() && it != "null" }
+                    ?: error("مسار الملف غير متاح")
+                main.post {
+                    activity.startActivity(Intent(activity, InternalPlayerActivity::class.java)
+                        .putExtra(InternalPlayerActivity.EXTRA_URI, uri)
+                        .putExtra(InternalPlayerActivity.EXTRA_TITLE, row.optString("title")))
+                }
+                true
+            }
             "open" -> result.success(viewOrShare(call.argument<String>("id")!!, share = false))
             "share" -> result.success(viewOrShare(call.argument<String>("id")!!, share = true))
             "sharedUrl" -> result.success(sharedUrl)
