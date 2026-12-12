@@ -399,3 +399,14 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Android ARM64 Release APK build succeeded, and `apksigner verify --verbose --print-certs` succeeded using the existing signing secrets. The only failing step was uploading the APK as an Actions artifact: GitHub reported the repository Actions artifact storage quota is full. No artifact was produced for this run, and the central publish job was skipped.
 - Current Actions artifact inventory shows 41 existing artifacts; many are large (roughly 53 MB release artifacts and roughly 100 MB debug artifacts) with expiry dates extending through 2026-12-19. No artifacts were deleted. The release artifact retention is now one day for future successful uploads, but this does not remove historical artifacts or immediately clear quota.
 - Keep the candidate unmerged and unpublished. Next: allow GitHub's expiry/quota recalculation or review old artifacts with the repository owner before any cleanup; then rerun the signed build/upload. Physical Android 13 tests remain required.
+
+
+## CI APK delivery via secondary GitHub Releases — 2026-12-12
+
+- Updated `.github/workflows/ci.yml` on `dictator/engine-update-center-verified` in commit `814ccce21e8ae236b41922d054412a9db1af7058`.
+- The signed ARM64 APK is still built and verified with the existing Tahmeel signing secrets; no signing key or signing secret was changed.
+- Replaced the Actions artifact upload with a GitHub Release candidate in `DictatorEG2/Tahmeeleg`. Each workflow run/attempt uses a unique tag (`tahmeel-ci-<run-id>-<attempt>`) and uploads `app-release.apk`, with source commit, run ID, SHA-256, and byte size in the release notes.
+- The optional `publish_to_central` workflow-dispatch path now downloads that run's candidate APK from `DictatorEG2/Tahmeeleg` before creating the immutable stable release and updating `Dictator-Updates/apps/tahmeel/stable.json`. This path remains opt-in and was not run.
+- Removed the cross-job Actions artifact dependency. The candidate upload requires the `RELEASES_TOKEN` Actions secret in `DictatorEG-coder/tahmeel`, scoped to Contents read/write on `DictatorEG2/Tahmeeleg`.
+- This is a workflow source change only. No workflow run has yet verified the new upload, no candidate APK has yet been confirmed in the secondary repository, and no stable release or manifest publication was performed.
+- PR #25 remains draft/unmerged; `main` was not modified. Physical-device testing and original signing-certificate continuity verification remain release gates.
