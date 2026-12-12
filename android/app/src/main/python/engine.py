@@ -599,7 +599,7 @@ def _gallery_info(page_url):
     # Manga sites commonly use /manga/<slug>/<number>/ for a chapter without
     # spelling "chapter" in the URL. Treat a numeric final segment as a reader page,
     # otherwise the page can be mistaken for a series catalogue.
-    numeric_chapter = bool(re.search(r"/\\d+/?$", path))
+    numeric_chapter = bool(re.search(r"/\d+/?$", path))
     path_marker = numeric_chapter or any(token in path for token in ("chapter", "chap-", "reader", "read/"))
     collection_path = any(token in path for token in ("/manga/", "/comic/", "/comics/")) and not numeric_chapter
     query_marker = "chapter=" in query or "chap=" in query
