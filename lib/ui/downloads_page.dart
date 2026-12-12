@@ -350,7 +350,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
         if (item.optionId == 'cbz')
           SoftButton(label: 'قراءة', icon: Icons.menu_book_rounded, onTap: () => _open(_api.openReader(item.id)))
         else
-          SoftButton(label: S.play, icon: Icons.play_arrow_rounded, onTap: () => _open(_api.open(item.id))),
+          SoftButton(label: S.play, icon: Icons.play_arrow_rounded, onTap: () => _open((item.mime?.startsWith('video/') == true || item.mime?.startsWith('audio/') == true) ? _api.playInternal(item.id) : _api.open(item.id))),
         SoftButton(label: null, icon: Icons.share_outlined, onTap: () => _open(_api.share(item.id))),
         del,
       ];
