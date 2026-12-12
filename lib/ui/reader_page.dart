@@ -9,6 +9,7 @@ import 'package:pdfrx/pdfrx.dart';
 import '../core/strings.dart';
 import '../core/theme.dart';
 import '../engine/engine_api.dart';
+import '../engine/models.dart';
 import '../reader/reader_parser.dart';
 import 'widgets/channel_button.dart';
 
@@ -32,6 +33,8 @@ class _ReaderPageState extends State<ReaderPage> {
   String? _error;
   List<ReaderSection> _sections = const [];
   List<ReaderImagePage> _mangaPages = const [];
+  List<DownloadItem> _libraryItems = const [];
+  bool _libraryLoading = false;
   bool _loading = false;
   double _fontSize = 17;
   String _query = '';
@@ -42,6 +45,7 @@ class _ReaderPageState extends State<ReaderPage> {
     _scroll.addListener(_scheduleBookmark);
     _openSubscription = _api.onOpenReaderPath.listen((path) => _openPath(path));
     _restoreLastDocument();
+    _loadLibrary();
     _api.getPref('reader_font_size').then((value) {
       final size = double.tryParse(value ?? '');
       if (mounted && size != null && size >= 14 && size <= 26) { setState(() => _fontSize = size); }
@@ -56,6 +60,32 @@ class _ReaderPageState extends State<ReaderPage> {
     _scroll.dispose();
     _search.dispose();
     super.dispose();
+  }
+
+
+  Future<void> _loadLibrary() async {
+    if (_libraryLoading) return;
+    setState(() => _libraryLoading = true);
+    try {
+      final items = await _api.list();
+      if (!mounted) return;
+      setState(() {
+        _libraryItems = items.where((item) => item.isDone && item.optionId == 'cbz').toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        _libraryLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _libraryLoading = false);
+    }
+  }
+
+  Future<void> _openLibraryItem(DownloadItem item) async {
+    try {
+      final opened = await _api.openReader(item.id);
+      if (!opened && mounted) _showError('تعذر فتح الفصل. حدّث قائمة القراءة وحاول مرة أخرى.');
+    } catch (error) {
+      _showError('تعذر فتح الفصل: $error');
+    }
   }
 
   Future<void> _restoreLastDocument() async {
@@ -161,6 +191,7 @@ class _ReaderPageState extends State<ReaderPage> {
       _query = '';
       _search.clear();
     });
+    _loadLibrary();
   }
 
   void _showError(String message) {
@@ -217,7 +248,7 @@ class _ReaderPageState extends State<ReaderPage> {
                   children: [
                     if (_path != null)
                       IconButton(
-                        tooltip: 'رجوع إلى مكتبة الملفات',
+                        tooltip: 'رجوع إلى قائمة القراءة',
                         onPressed: _loading ? null : _closeDocument,
                         icon: Icon(Icons.arrow_back_rounded, color: p.accent),
                       )
@@ -227,6 +258,12 @@ class _ReaderPageState extends State<ReaderPage> {
                     Expanded(
                       child: Text(S.reader, style: TextStyle(color: p.text, fontSize: 20, fontWeight: FontWeight.w700)),
                     ),
+                    if (_path == null)
+                      IconButton(
+                        tooltip: 'تحديث قائمة القراءة',
+                        onPressed: _libraryLoading ? null : _loadLibrary,
+                        icon: Icon(Icons.refresh_rounded, color: p.accent),
+                      ),
                     FilledButton.tonalIcon(
                       onPressed: _loading ? null : _pick,
                       icon: const Icon(Icons.folder_open_rounded, size: 18),
@@ -307,23 +344,72 @@ class _ReaderPageState extends State<ReaderPage> {
       );
     }
     if (_path == null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.auto_stories_rounded, size: 58, color: p.mute),
-              const SizedBox(height: 14),
-              Text('اقرأ ملفاتك على الهاتف دون اتصال', style: TextStyle(color: p.text, fontWeight: FontWeight.w700, fontSize: 17)),
-              const SizedBox(height: 8),
-              Text('PDF و EPUB و DOCX و TXT و Markdown و HTML و CBZ', textAlign: TextAlign.center,
-                  style: TextStyle(color: p.mute, height: 1.7)),
-              const SizedBox(height: 18),
-              FilledButton.icon(onPressed: _pick, icon: const Icon(Icons.folder_open), label: const Text('اختيار ملف')),
-            ],
+      final query = _query.trim().toLowerCase();
+      final matches = _libraryItems.where((item) => item.title.toLowerCase().contains(query)).toList();
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: TextField(
+              controller: _search,
+              onChanged: (value) => setState(() => _query = value),
+              decoration: InputDecoration(
+                hintText: 'ابحث في فصول المانجا المحفوظة',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(onPressed: () { _search.clear(); setState(() => _query = ''); }, icon: const Icon(Icons.close)),
+              ),
+            ),
           ),
-        ),
+          Expanded(
+            child: _libraryLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _libraryItems.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(28),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.auto_stories_rounded, size: 58, color: p.mute),
+                              const SizedBox(height: 14),
+                              Text('قائمة القراءة فارغة', style: TextStyle(color: p.text, fontWeight: FontWeight.w700, fontSize: 17)),
+                              const SizedBox(height: 8),
+                              Text('فصول المانجا التي تنزّلها ستظهر هنا، ويمكنك البحث عنها وفتحها داخل التطبيق.',
+                                  textAlign: TextAlign.center, style: TextStyle(color: p.mute, height: 1.7)),
+                              const SizedBox(height: 18),
+                              FilledButton.icon(onPressed: _pick, icon: const Icon(Icons.folder_open), label: const Text('فتح ملف')),
+                            ],
+                          ),
+                        ),
+                      )
+                    : matches.isEmpty
+                        ? Center(child: Text('لا توجد نتائج مطابقة', style: TextStyle(color: p.mute)))
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 90),
+                            itemCount: matches.length,
+                            separatorBuilder: (_, _) => Divider(color: p.line, height: 1),
+                            itemBuilder: (context, index) {
+                              final item = matches[index];
+                              return ListTile(
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                                leading: Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(color: p.raise, borderRadius: BorderRadius.circular(12)),
+                                  child: Icon(Icons.menu_book_rounded, color: p.accent),
+                                ),
+                                title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(color: p.text, fontWeight: FontWeight.w600)),
+                                subtitle: Text('فصل محفوظ · CBZ', style: TextStyle(color: p.mute, fontSize: 12)),
+                                trailing: Icon(Icons.chevron_left_rounded, color: p.mute),
+                                onTap: () => _openLibraryItem(item),
+                              );
+                            },
+                          ),
+          ),
+        ],
       );
     }
     if (_extension == 'pdf') {
