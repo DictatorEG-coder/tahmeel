@@ -69,6 +69,8 @@ android {
 
 dependencies {
     // MIT-licensed native BitTorrent engine; arm64 matches this app's current ABI target.
+    // Periodic, network-constrained checks for independently updateable download engines.
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")
     implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39")
     // Trim, compress and convert on the phone's own codecs; no ffmpeg binary is shipped.
@@ -94,6 +96,30 @@ chaquopy {
             install("pycparser")
             install("certifi")
             install("pycryptodomex==3.21.0")
+            // Streamlink imports Crypto.* (pycryptodome); yt-dlp uses the separate Cryptodome.* namespace.
+            install("pycryptodome==3.21.0")
+            // Streamlink is an optional live-stream extractor; pin its Android-compatible runtime set.
+            // lxml 5.3.0 has a CPython 3.13 Android arm64 wheel in the Chaquopy wheel index.
+            install("streamlink==8.6.3")
+            install("lxml==5.3.0")
+            install("isodate==0.7.2")
+            install("pycountry==24.6.1")
+            install("PySocks==1.7.1")
+            install("requests==2.32.5")
+            install("trio==0.30.0")
+            install("trio-websocket==0.12.2")
+            install("websocket-client==1.9.0")
+            install("urllib3==2.5.0")
+            install("typing-extensions==4.15.0")
+            // Transitive pure-Python dependencies are explicit because this block uses --no-deps.
+            install("attrs==26.1.0")
+            install("sortedcontainers==2.4.0")
+            install("outcome==1.3.0.post0")
+            install("sniffio==1.3.1")
+            install("wsproto==1.3.2")
+            install("h11==0.16.0")
+            install("charset-normalizer==3.5.3")
+            install("idna==3.21")
         }
     }
 }

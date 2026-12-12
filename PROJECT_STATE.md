@@ -1,9 +1,9 @@
 # PROJECT_STATE — Tahmeel
 
-Last reviewed: 2026-12-02
-Working branch: dictator/stability-feature-foundation
+Last reviewed: 2026-12-12
+Working branch: dictator/engine-update-center-verified
 Base branch: main
-Pull request: #16 (draft; not merged)
+Pull request: #25 (draft; not merged)
 
 ## Non-negotiable Dictator project rules
 
@@ -323,3 +323,90 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Prepared version `1.3.2+8` as a deliberately small update-delivery test. The only user-visible change is a short note in Settings → About stating that this test update arrived through Dictator Updates.
 - Release notes identify this as an update delivery/install smoke test. No download engine, database, permissions, signing material, or existing feature behavior is changed.
 - Pending: CI, signed APK build with the existing release key, central release/manifest publication, then physical-device update detection, download, hash verification, and Android installer handoff. Do not claim installation succeeded until the user confirms the installer completed.
+
+## Engine update center — 2026-12-05
+
+- Started a separate branch, `dictator/engine-update-center`, from the current `main` after confirming the previous multi-engine PR #16 was already merged.
+- Added a metadata-only yt-dlp update check. It reports the installed and latest upstream versions without downloading executable content.
+- Added a 24-hour WorkManager check constrained to a connected network. When a newer yt-dlp release is found, Android posts a notification; tapping it opens Settings and automatically starts the engine update.
+- Added Settings status for yt-dlp and the engines already integrated in the APK (native HTTP, libtorrent4j, and Media3). Components bundled in the APK still require an app Release update rather than a downloaded code patch.
+- yt-dlp activation now streams to a temporary file with a visible progress percentage, verifies the upstream SHA-256, tests the activated version, and restores the previous binary after activation failure or process interruption.
+- Applying an update is deferred while a download row is running or canceling; extractor failures no longer trigger a silent in-flight engine replacement.
+- Added Python tests for available/no-update/store-build cases and rollback after failed activation.
+- Removed the Debug APK CI job for this branch. CI should build a signed ARM64 Release candidate using the existing signing secrets; it must not publish to Dictator-Updates or merge into main.
+- Bumped the candidate app version to 1.3.4+10 so a signed candidate can upgrade the current 1.3.3+9 app.
+- Security limitation: the separate signed `engine.py` patch loader still contains a placeholder public key. It is not enabled or trusted by this update center; enabling it requires a real public key paired with a private signing key stored only in repository Actions secrets.
+- aria2 and gallery-dl remain excluded pending GPL-2.0-only distribution compatibility approval and verified Android ARM64 builds. NewPipeExtractor and Streamlink are not yet integrated; they require separate compatibility, API, license, and device tests. No standalone FFmpeg binary is bundled; Media3 remains the existing on-device processing path.
+- Verification status at branch creation: GitHub Actions CI and signed Release build are pending. Physical-device notification permission, notification tap, update download, checksum failure, rollback, and YouTube/social downloads still require testing on Android 13. Do not mark these features device-verified until the user tests the signed Release candidate.
+- No merge, stable release, or central manifest publication has been performed.
+
+## Streamlink fallback — 2026-12-08
+
+- Added Streamlink 8.6.3 to the Chaquopy ARM64 dependency set with pinned runtime dependencies. The lxml 5.3.0 CPython 3.13 Android arm64 wheel is present in the Chaquopy package index; this does not replace the need for an actual Gradle build.
+- Added an isolated Python adapter which accepts only finite HLS VOD and progressive HTTP stream classes. Live HLS playlists are rejected because the current queue's cancel action deletes partial output and there is no stop-and-save recording flow. DASH and FFmpeg-muxed stream types are excluded because no standalone FFmpeg binary is bundled.
+- EngineRouter tries Streamlink only after yt-dlp returns `unsupported` or `extractor`; direct HTTP files, torrent links, manga, and successful social extractors keep their existing paths.
+- Finite HLS/HTTP sources are downloaded to a temporary file and atomically finalized. Live HLS is not offered until a dedicated record/stop-and-save interaction exists.
+- Added Python tests for stream listing, quality parsing, live-versus-VOD HLS detection, output writing, cancellation cleanup, unsupported muxed streams, and Streamlink session initialization.
+- Pending: run the current complete branch through Python, Flutter, and signed Android ARM64 Release CI; inspect Chaquopy dependency resolution; then test supported live sources on a physical Android device. Do not label Streamlink device-verified yet.
+- The earlier signed APK build succeeded and signature verification passed, but artifact upload failed because GitHub Actions artifact storage quota was exhausted. No APK artifact was produced.
+- No merge to main, stable release, or Dictator-Updates publication has occurred.
+
+## Latest verification checkpoint — 2026-12-08
+
+- The current Python CI run reports **70 passed**. This includes the finite/live HLS checks, Streamlink session initialization, namespaced format IDs, output finalization, and cancellation cleanup.
+- Flutter analyze and tests passed on run `47940636967` before the final metadata/notice-only edits. The newest run `47940857532` has passed Python and is still running Flutter setup/tests.
+- Signed Android ARM64 Release build and signature verification remain pending on the newest source. Earlier parallel Release attempts are still in progress; do not treat them as completed.
+- Added Streamlink and its runtime dependency license entries to `THIRD_PARTY_NOTICES.md`. `pycountry==24.6.1` is LGPL-2.1-only and unmodified; preserve its source/license notice when redistributing.
+- Active review is draft PR #25. PR #24 was closed as superseded. No merge, APK publication, or Dictator-Updates publication has occurred.
+
+
+## Review continuation — 2026-12-12
+
+- Reopened PR #25 and reviewed its current metadata, changed-file list, CI workflow, EngineRouter, EngineUpdateWorker, EngineUpdateNotifications, EngineChannel, PyBridge, MainActivity, yt-dlp updater, Streamlink adapter, Settings integration, tests, and engine evaluation notes.
+- PR #25 remains open, draft, and unmerged. Base is main at 4901dd62fd4d8745c78d99dc789602f1384bb0ba. The review-fix commits are 901745191fc15fb26b9cf63950b0f0c0745dfc6e, c08c2170bba7e4dd895a898631ba488cd9e82b47, 2d6395cf00b9e6fd4766b7ea807635473b86a28b, and 572c76f144631b9788b0017e8903b0b54bd3bb1c, 6530664ff1c298a9333b2a7235c7f2e348e76377.
+- Recorded automated evidence: Python suite 70 passed. Flutter analyze/tests passed on earlier run 47940636967 before final metadata/license-note edits. CI run 47941289122 completed with failure at signed APK artifact upload because GitHub Actions artifact storage quota was exhausted; do not treat this as a successful distributable artifact.
+- CI currently builds a signed ARM64 Release APK using the existing repository signing secrets and verifies its signature, then uploads a one-day Actions artifact (retention reduced from 14 days). GitHub's quota error states usage is recalculated every 6–12 hours; this setting reduces future storage but does not instantly free already-retained artifacts. Do not delete existing artifacts or change signing material without review.
+- yt-dlp update center checks upstream metadata, downloads to a temporary file, verifies SHA-256 from the same upstream GitHub release over HTTPS, checks the activated version, and attempts rollback on activation failure/interruption. The checksum is not an independent publisher signature; the trust boundary still includes the upstream GitHub release and TLS.
+- The separate signed Python patch loader remains disabled because loader.py still contains a placeholder Ed25519 public key. Do not enable it or accept downloaded Python patches until a real public key is provisioned and its matching private key is protected in Actions secrets.
+- Streamlink 8.6.3 is an optional fallback after yt-dlp reports unsupported/extractor. The adapter accepts finite HLS VOD and progressive HTTP streams; live HLS, DASH, and FFmpeg-muxed streams are excluded. Python tests use mocked/fake stream objects; Android ARM64 dependency resolution, signed build on current source, and physical-device tests remain pending.
+- Review finding addressed in source: Streamlink's own blocking stream read now uses stream-timeout=_IDLE_TIMEOUT (90 seconds), HTTP requests use http-timeout=20 seconds, and segmented streams use stream-segment-timeout=15 seconds. Removed the ineffective post-read wall-clock watchdog checks and added a regression test for read timeout cleanup. This is code-reviewed but not yet CI-verified on the latest commit.
+- The notification path has both warm-start event delivery and cold-start launch-action consumption; Android 13 notification permission and tap-to-update behavior still require physical-device verification.
+- aria2 and gallery-dl remain excluded pending GPL-2.0-only distribution review and verified Android ARM64 builds. No standalone FFmpeg binary is bundled; Media3 remains the current on-device media-processing path.
+- No merge to main, stable release, APK publication, or Dictator-Updates publication has occurred. No app signing keys were generated or changed.
+- Pending archive review: VideoDownloaderProMax-Setup-7.3.0.zip is attached in the conversation, but its contents have not yet been inspected because data analysis is temporarily unavailable. Do not infer its internal features from its filename.
+- Next: fix the Streamlink blocking-read timeout, resolve artifact storage without destructive cleanup, obtain a signed candidate APK, then run Android 13 physical-device tests for notification/update/rollback and representative legal public media. Keep PR #25 draft until all release gates are satisfied.
+
+
+## CI failure correction — 2026-12-12
+
+- Latest PR CI run 48893802629 found 70 Python tests passing and one failure: the Streamlink session timeout assertion still read the default 60 seconds instead of the configured 90 seconds. Flutter format, analyze, and tests passed; Android Release and central publication jobs were skipped because the engine job failed.
+- Root cause: an escaped literal `\\n` had been committed inside the Streamlink explanatory comment, causing the following `session.set_option(...)` statements to remain part of the comment. Corrected the source to use a real line break in commit 989429c7321610130785c2d257a482c303016d2e.
+- The correction is pushed to the existing draft PR branch. Await the new CI run; do not merge or distribute until Python, Flutter, signed Android ARM64 Release build, APK signature verification, and artifact upload all pass. Physical Android 13 update and download tests remain mandatory before calling the candidate ready.
+
+- Added the candidate branch to the CI workflow's push branch filter in commit 34ca38ae057dd25a61e8e6c3112ff724b1d16519, so pushes to this development branch explicitly request CI as well as pull-request events. The GitHub run-list endpoint has not yet returned a run for the latest push; verification remains pending.
+
+
+## CI rerun correction — 2026-12-12
+
+- CI run 48918179993 confirmed Flutter checks pass, but Python test collection failed with a SyntaxError: the four Streamlink `session.set_option(...)` calls still contained literal escaped newline characters. This means the earlier correction note overstated the fix; the actual source was still malformed.
+- Corrected the four calls to separate physical Python lines in commit 131089a607cae7f10787f74e81ee8a134062d267. Await CI for this exact commit; no APK was built because the Android Release job was skipped after the Python failure.
+- Keep PR #25 draft and main untouched. Do not publish until Python, Flutter, signed ARM64 APK build, signature verification, and artifact upload pass, followed by physical Android 13 testing.
+
+
+## Latest CI verification — 2026-12-12
+
+- CI run 48918695958 (run #492) on the branch completed: Python engine tests **71 passed**; Flutter dependency resolution, formatting, analysis, and tests all passed.
+- Android ARM64 Release APK build succeeded, and `apksigner verify --verbose --print-certs` succeeded using the existing signing secrets. The only failing step was uploading the APK as an Actions artifact: GitHub reported the repository Actions artifact storage quota is full. No artifact was produced for this run, and the central publish job was skipped.
+- Current Actions artifact inventory shows 41 existing artifacts; many are large (roughly 53 MB release artifacts and roughly 100 MB debug artifacts) with expiry dates extending through 2026-12-19. No artifacts were deleted. The release artifact retention is now one day for future successful uploads, but this does not remove historical artifacts or immediately clear quota.
+- Keep the candidate unmerged and unpublished. Next: allow GitHub's expiry/quota recalculation or review old artifacts with the repository owner before any cleanup; then rerun the signed build/upload. Physical Android 13 tests remain required.
+
+
+## CI APK delivery via secondary GitHub Releases — 2026-12-12
+
+- Updated `.github/workflows/ci.yml` on `dictator/engine-update-center-verified` in commit `814ccce21e8ae236b41922d054412a9db1af7058`.
+- The signed ARM64 APK is still built and verified with the existing Tahmeel signing secrets; no signing key or signing secret was changed.
+- Replaced the Actions artifact upload with a GitHub Release candidate in `DictatorEG2/Tahmeeleg`. Each workflow run/attempt uses a unique tag (`tahmeel-ci-<run-id>-<attempt>`) and uploads `app-release.apk`, with source commit, run ID, SHA-256, and byte size in the release notes.
+- The optional `publish_to_central` workflow-dispatch path now downloads that run's candidate APK from `DictatorEG2/Tahmeeleg` before creating the immutable stable release and updating `Dictator-Updates/apps/tahmeel/stable.json`. This path remains opt-in and was not run.
+- Removed the cross-job Actions artifact dependency. The candidate upload requires the `RELEASES_TOKEN` Actions secret in `DictatorEG-coder/tahmeel`, scoped to Contents read/write on `DictatorEG2/Tahmeeleg`.
+- This is a workflow source change only. No workflow run has yet verified the new upload, no candidate APK has yet been confirmed in the secondary repository, and no stable release or manifest publication was performed.
+- PR #25 remains draft/unmerged; `main` was not modified. Physical-device testing and original signing-certificate continuity verification remain release gates.

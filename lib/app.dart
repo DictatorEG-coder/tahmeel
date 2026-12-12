@@ -43,6 +43,7 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   int _index = 0;
   StreamSubscription<String>? _readerSubscription;
+  StreamSubscription<bool>? _engineUpdateSubscription;
 
   @override
   void initState() {
@@ -51,11 +52,18 @@ class _ShellState extends State<Shell> {
     _readerSubscription = EngineApi.instance.onOpenReaderPath.listen((_) {
       if (mounted) setState(() => _index = 4);
     });
+    _engineUpdateSubscription = EngineApi.instance.onEngineUpdateTap.listen((_) {
+      if (mounted) setState(() => _index = 3);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(EngineApi.instance.consumeLaunchAction());
+    });
   }
 
   @override
   void dispose() {
     _readerSubscription?.cancel();
+    _engineUpdateSubscription?.cancel();
     super.dispose();
   }
 

@@ -70,9 +70,29 @@ def configure(data_dir, qjs_path=None, store=False):
     _store = bool(store)
     _qjs_path = qjs_path if qjs_path and os.access(qjs_path, os.X_OK) else None
     path = _updated_path()
-    if not _store and path and os.path.isfile(path) and path not in sys.path:
-        sys.path.insert(0, path)
-    return json.dumps({"ok": True, "version": _version()})
+    if not _store and path:
+        backup = path + ".bak"
+        backup_tmp = backup + ".tmp"
+        if os.path.isfile(backup):
+            os.replace(backup, path)
+        if os.path.isfile(backup_tmp):
+            os.remove(backup_tmp)
+        if os.path.isfile(path) and path not in sys.path:
+            sys.path.insert(0, path)
+        try:
+            version = _version()
+        except Exception:
+            if path in sys.path:
+                sys.path.remove(path)
+            for name in [module for module in sys.modules if module == "yt_dlp" or module.startswith("yt_dlp.")]:
+                del sys.modules[name]
+            if os.path.isfile(path):
+                os.remove(path)
+            importlib.invalidate_caches()
+            version = _version()
+    else:
+        version = _version()
+    return json.dumps({"ok": True, "version": version})
 
 
 def _updated_path():
@@ -1239,33 +1259,129 @@ def _fetch(url):
         return r.read()
 
 
+def _version_key(value):
+    return tuple(int(part) for part in re.findall(r"[0-9]+", str(value)))
+
+
+def _latest_release_version():
+    data = json.loads(_fetch(_API_LATEST))
+    return str(data.get("tag_name") or "").strip()
+
+
 @_safe
-def update():
-    """Downloads the latest yt-dlp zipapp, verifies its SHA-256, and activates it."""
+def check_update():
+    """Checks upstream metadata only; never downloads or activates code."""
+    if not _data_dir or _store:
+        return {"ok": True, "enabled": False, "current": _version(), "update_available": False}
+    current = _version()
+    latest = _latest_release_version()
+    available = bool(latest) and _version_key(latest) > _version_key(current)
+    return {
+        "ok": True,
+        "enabled": True,
+        "engine": "yt-dlp",
+        "current": current,
+        "latest": latest,
+        "update_available": available,
+    }
+
+
+@_safe
+def update(progress_cb=None):
+    """Streams yt-dlp to a temporary file, verifies SHA-256, and rolls back on failure."""
     if not _data_dir or _store:
         raise EngineError("unknown", "engine updates are disabled")
+    report = getattr(progress_cb, "onProgress", progress_cb)
     current = _version()
-    latest = json.loads(_fetch(_API_LATEST))["tag_name"]
-    if latest == current:
+    latest = _latest_release_version()
+    if not latest or _version_key(latest) <= _version_key(current):
         return {"ok": True, "version": current, "updated": False}
-    blob = _fetch(f"{_RELEASES}/download/{latest}/yt-dlp")
+
     sums = _fetch(f"{_RELEASES}/download/{latest}/SHA2-256SUMS").decode()
-    expected = next((l.split()[0] for l in sums.splitlines() if l.strip().endswith(" yt-dlp") or l.strip().endswith("*yt-dlp")), None)
-    if not expected or hashlib.sha256(blob).hexdigest() != expected:
-        raise EngineError("network", "checksum mismatch")
+    expected = next(
+        (line.split()[0] for line in sums.splitlines()
+         if line.strip().endswith(" yt-dlp") or line.strip().endswith("*yt-dlp")),
+        None,
+    )
+    if not expected:
+        raise EngineError("network", "release checksum is missing")
+
     target = _updated_path()
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(target))
-    with os.fdopen(fd, "wb") as f:
-        f.write(blob)
-    os.replace(tmp, target)
-    if target in sys.path:
-        sys.path.remove(target)
-    sys.path.insert(0, target)
-    for name in [m for m in sys.modules if m == "yt_dlp" or m.startswith("yt_dlp.")]:
-        del sys.modules[name]
-    importlib.invalidate_caches()
-    return {"ok": True, "version": _version(), "updated": True}
+    folder = os.path.dirname(target)
+    os.makedirs(folder, exist_ok=True)
+    backup = target + ".bak"
+    backup_tmp = backup + ".tmp"
+    had_previous = False
+    replaced = False
+    fd, tmp = tempfile.mkstemp(dir=folder)
+    try:
+        digest = hashlib.sha256()
+        request = urllib.request.Request(
+            f"{_RELEASES}/download/{latest}/yt-dlp",
+            headers={"User-Agent": "tahmeel"},
+        )
+        with os.fdopen(fd, "wb") as output:
+            with urllib.request.urlopen(request, timeout=_TIMEOUT) as response:
+                total = int(response.headers.get("Content-Length") or 0)
+                received = 0
+                while True:
+                    chunk = response.read(64 * 1024)
+                    if not chunk:
+                        break
+                    output.write(chunk)
+                    digest.update(chunk)
+                    received += len(chunk)
+                    if report:
+                        percent = min(85.0, 85.0 * received / total) if total > 0 else 0.0
+                        if report(float(percent), 0.0):
+                            raise _Cancelled()
+            output.flush()
+            os.fsync(output.fileno())
+
+        if report and report(88.0, 0.0):
+            raise _Cancelled()
+        if digest.hexdigest() != expected:
+            raise EngineError("network", "checksum mismatch")
+        if report and report(92.0, 0.0):
+            raise _Cancelled()
+
+        had_previous = os.path.isfile(target)
+        if had_previous:
+            shutil.copy2(target, backup_tmp)
+            os.replace(backup_tmp, backup)
+
+        os.replace(tmp, target)
+        replaced = True
+        if target in sys.path:
+            sys.path.remove(target)
+        sys.path.insert(0, target)
+        for name in [module for module in sys.modules if module == "yt_dlp" or module.startswith("yt_dlp.")]:
+            del sys.modules[name]
+        importlib.invalidate_caches()
+        activated = _version()
+        if _version_key(activated) != _version_key(latest):
+            raise EngineError("unknown", "downloaded yt-dlp version does not match the release")
+        if os.path.exists(backup):
+            os.remove(backup)
+        if report:
+            report(100.0, 0.0)
+        return {"ok": True, "version": activated, "updated": True}
+    except Exception:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        if os.path.exists(backup_tmp):
+            os.remove(backup_tmp)
+        if replaced:
+            if had_previous and os.path.exists(backup):
+                os.replace(backup, target)
+            elif os.path.exists(target):
+                os.remove(target)
+            for name in [module for module in sys.modules if module == "yt_dlp" or module.startswith("yt_dlp.")]:
+                del sys.modules[name]
+            importlib.invalidate_caches()
+        elif os.path.exists(backup):
+            os.remove(backup)
+        raise
 
 
 @_safe

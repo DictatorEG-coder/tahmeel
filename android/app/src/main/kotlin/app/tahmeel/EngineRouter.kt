@@ -10,8 +10,8 @@ import java.util.Locale
  * Chooses a compatible transfer engine and applies bounded fallback.
  *
  * Torrent sources are deliberately isolated: a web URL cannot be converted into
- * a torrent fallback. HLS/DASH and watch pages remain with yt-dlp, whose Python
- * path already performs bounded embedded-player discovery.
+ * a torrent fallback. Watch pages and manifests try yt-dlp first; Streamlink is
+ * considered only after unsupported/extractor failures and only for finite streams.
  */
 object EngineRouter {
     private val mediaExtensions = setOf(
@@ -29,11 +29,16 @@ object EngineRouter {
 
             // Some hosts reject HEAD/direct probing but still expose a yt-dlp extractor.
             val fallback = PyBridge.ytDlpInfo(ctx, source)
-            return if (fallback.optBoolean("ok")) fallback else combine(direct, fallback)
+            if (fallback.optBoolean("ok")) return fallback
+            val streamlink = streamlinkInfoIfEligible(ctx, source, fallback)
+            return if (streamlink.optBoolean("ok")) streamlink else combine(direct, combine(fallback, streamlink))
         }
 
-        // Watch pages and manifests are intentionally handled by yt-dlp.
-        return PyBridge.ytDlpInfo(ctx, source)
+        // Watch pages are handled by yt-dlp first; Streamlink is a bounded live-stream fallback.
+        val primary = PyBridge.ytDlpInfo(ctx, source)
+        if (primary.optBoolean("ok")) return primary
+        val streamlink = streamlinkInfoIfEligible(ctx, source, primary)
+        return if (streamlink.optBoolean("ok")) streamlink else combine(primary, streamlink)
     }
 
     fun download(
@@ -43,6 +48,10 @@ object EngineRouter {
         outDir: String,
         callback: ProgressCallback,
     ): JSONObject {
+        if (optionId.startsWith("streamlink:")) {
+            return PyBridge.streamlinkDownload(ctx, source, optionId, outDir, callback)
+        }
+
         if (TorrentEngine.accepts(source)) {
             return TorrentEngine.download(ctx, source, optionId, outDir, callback)
         }
@@ -72,8 +81,20 @@ object EngineRouter {
         }
 
         // Includes regular watch pages and direct HLS/DASH manifests.
-        return PyBridge.ytDlpDownload(ctx, source, optionId, outDir, callback)
+        val primary = PyBridge.ytDlpDownload(ctx, source, optionId, outDir, callback)
+        if (primary.optBoolean("ok") || primary.optString("code") == "canceled") return primary
+        if (!streamlinkEligible(primary)) return primary
+        val fallback = PyBridge.streamlinkDownload(ctx, source, optionId, outDir, callback)
+        return if (fallback.optBoolean("ok") || fallback.optString("code") == "canceled") fallback
+            else combine(primary, fallback)
     }
+
+    private fun streamlinkEligible(result: JSONObject): Boolean =
+        result.optString("code") in setOf("unsupported", "extractor")
+
+    private fun streamlinkInfoIfEligible(ctx: Context, source: String, primary: JSONObject): JSONObject =
+        if (streamlinkEligible(primary)) PyBridge.streamlinkInfo(ctx, source)
+        else failure(primary.optString("code", "unsupported"), null, primary.optString("message"))
 
     private fun chooseCompatibleOption(options: JSONArray, kind: String): String? {
         var first: String? = null
@@ -110,7 +131,7 @@ object EngineRouter {
             .put("ok", false)
             .put("code", code)
             .put("message", listOf(firstMessage, secondMessage).filter { it.isNotBlank() }.joinToString(" · ").take(500))
-            .put("diagnostic", "Tried direct HTTP and yt-dlp fallback")
+            .put("diagnostic", "Tried compatible HTTP and extractor fallbacks")
     }
 
     private fun failure(code: String, error: Throwable?, message: String? = null) = JSONObject()

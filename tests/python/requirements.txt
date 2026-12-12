@@ -1,3 +1,4 @@
 yt-dlp==2026.11.23
 pycryptodomex==3.21.0
 pytest==8.3.4
+streamlink==8.6.3

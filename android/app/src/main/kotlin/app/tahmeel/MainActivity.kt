@@ -16,6 +16,7 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         acceptReaderIntent(intent)
+        EngineUpdateWorker.schedule(this)
         val store = Store.get(this)
         if (!DownloadService.active.get()) store.failInterrupted()
         Executors.newSingleThreadExecutor().execute {
@@ -42,6 +43,9 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         acceptReaderIntent(intent)
+        if (intent.getBooleanExtra(EngineUpdateNotifications.EXTRA_OPEN_ENGINE_UPDATES, false)) {
+            engineChannel?.push("engineUpdateTap", true)
+        }
     }
 
     private fun acceptReaderIntent(incoming: Intent?) {

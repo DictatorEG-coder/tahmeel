@@ -176,6 +176,43 @@ class EngineChannel(
                 org.json.JSONObject().put("version", info.versionName).put("build", info.longVersionCode)
                     .put("store", BuildConfig.STORE).toString()
             }
+            "checkEngineUpdate" -> background(result) {
+                if (BuildConfig.STORE) {
+                    JSONObject().put("ok", true).put("enabled", false).put("update_available", false).toString()
+                } else {
+                    PyBridge.checkUpdate(ctx).toString()
+                }
+            }
+            "updateEngine" -> background(result) {
+                if (BuildConfig.STORE) {
+                    JSONObject().put("ok", false).put("message", "engine updates are disabled in this build").toString()
+                } else {
+                    val rows = store.list()
+                    val active = (0 until rows.length()).any { index ->
+                        rows.optJSONObject(index)?.optString("status")?.let { it == "running" || it == "canceling" } == true
+                    }
+                    if (active) {
+                        JSONObject().put("ok", false).put("code", "busy")
+                            .put("message", "أوقف التحميلات الجارية قبل تحديث المحرك").toString()
+                    } else {
+                        val update = PyBridge.update(ctx, object : ProgressCallback {
+                            override fun onProgress(percent: Double, speed: Double): Boolean {
+                                push("engineUpdateProgress", percent.toInt().coerceIn(0, 100))
+                                return false
+                            }
+                        })
+                        if (update.optBoolean("updated")) EngineUpdateNotifications.clear(ctx)
+                        update.toString()
+                    }
+                }
+            }
+            "consumeLaunchAction" -> {
+                val openEngineUpdates = activity.intent?.getBooleanExtra(
+                    EngineUpdateNotifications.EXTRA_OPEN_ENGINE_UPDATES, false
+                ) == true
+                if (openEngineUpdates) activity.intent?.removeExtra(EngineUpdateNotifications.EXTRA_OPEN_ENGINE_UPDATES)
+                result.success(if (openEngineUpdates) "engine_updates" else null)
+            }
             "updateInfo" -> background(result) {
                 if (BuildConfig.STORE) return@background null
                 val json = if (call.argument<Boolean>("refresh") == true) {

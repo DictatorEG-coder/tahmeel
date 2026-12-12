@@ -43,7 +43,7 @@ object PyBridge {
 
     /** Internal yt-dlp adapter used by EngineRouter; never call the router from here. */
     internal fun ytDlpInfo(ctx: Context, url: String): JSONObject =
-        repairing(ctx) { JSONObject(engine(ctx).callAttr("info", url).toString()) }
+        repairing { JSONObject(engine(ctx).callAttr("info", url).toString()) }
 
     internal fun ytDlpDownload(
         ctx: Context,
@@ -51,8 +51,28 @@ object PyBridge {
         optionId: String,
         outDir: String,
         cb: ProgressCallback,
-    ): JSONObject = repairing(ctx) {
+    ): JSONObject = repairing {
         JSONObject(engine(ctx).callAttr("download", url, optionId, outDir, cb).toString())
+    }
+
+    /** Optional Streamlink adapter, invoked only for supported live-stream fallback cases. */
+    internal fun streamlinkInfo(ctx: Context, url: String): JSONObject = guarded {
+        if (!Python.isStarted()) Python.start(AndroidPlatform(ctx.applicationContext))
+        JSONObject(Python.getInstance().getModule("streamlink_engine").callAttr("info", url).toString())
+    }
+
+    internal fun streamlinkDownload(
+        ctx: Context,
+        url: String,
+        optionId: String,
+        outDir: String,
+        cb: ProgressCallback,
+    ): JSONObject = guarded {
+        if (!Python.isStarted()) Python.start(AndroidPlatform(ctx.applicationContext))
+        JSONObject(
+            Python.getInstance().getModule("streamlink_engine")
+                .callAttr("download", url, optionId, outDir, cb).toString()
+        )
     }
 
     private fun guarded(block: () -> JSONObject): JSONObject = try {
@@ -62,23 +82,26 @@ object PyBridge {
     }
 
     fun subtitles(ctx: Context, url: String): JSONObject = guarded {
-        repairing(ctx) { JSONObject(engine(ctx).callAttr("subtitles", url).toString()) }
+        repairing { JSONObject(engine(ctx).callAttr("subtitles", url).toString()) }
     }
 
     fun subtitle(ctx: Context, url: String, lang: String, auto: Boolean): JSONObject = guarded {
-        repairing(ctx) { JSONObject(engine(ctx).callAttr("subtitle", url, lang, auto).toString()) }
+        repairing { JSONObject(engine(ctx).callAttr("subtitle", url, lang, auto).toString()) }
     }
 
-    fun update(ctx: Context): JSONObject = JSONObject(engine(ctx).callAttr("update").toString())
+    fun checkUpdate(ctx: Context): JSONObject = JSONObject(engine(ctx).callAttr("check_update").toString())
+
+    fun update(ctx: Context, progress: ProgressCallback? = null): JSONObject {
+        val module = engine(ctx)
+        val result = if (progress == null) module.callAttr("update") else module.callAttr("update", progress)
+        return JSONObject(result.toString())
+    }
     fun version(ctx: Context): String =
         runCatching { JSONObject(engine(ctx).callAttr("version").toString()).optString("version", "?") }.getOrDefault("unavailable")
 
-    private fun repairing(ctx: Context, call: () -> JSONObject): JSONObject {
-        val first = call()
-        if (BuildConfig.STORE || first.optBoolean("ok") || first.optString("code") != "extractor") return first
-        val updated = runCatching { update(ctx) }.getOrElse { return first }
-        if (!updated.optBoolean("ok") || !updated.optBoolean("updated")) return first
-        stamp(ctx)
+    private fun repairing(call: () -> JSONObject): JSONObject {
+        // Never replace yt-dlp while another download may be using its modules.
+        // Updates are checked separately and applied only from the explicit update action.
         return call()
     }
 
@@ -86,9 +109,12 @@ object PyBridge {
         if (BuildConfig.STORE) return
         val prefs = ctx.getSharedPreferences("engine", Context.MODE_PRIVATE)
         if (System.currentTimeMillis() - prefs.getLong("last_check", 0L) < DAY_MS) return
-        val res = runCatching { update(ctx) }.getOrNull() ?: return
-        runCatching { engine(ctx); loader(ctx).callAttr("update", dataDir(ctx), appBuild(ctx)) }
-        if (res.optBoolean("ok")) stamp(ctx)
+        val res = runCatching { checkUpdate(ctx) }.getOrNull() ?: return
+        if (!res.optBoolean("ok")) return
+        stamp(ctx)
+        if (res.optBoolean("update_available")) {
+            EngineUpdateNotifications.showAvailable(ctx, res.optString("latest"))
+        }
     }
 
     private fun stamp(ctx: Context) {
