@@ -410,3 +410,16 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Removed the cross-job Actions artifact dependency. The candidate upload requires the `RELEASES_TOKEN` Actions secret in `DictatorEG-coder/tahmeel`, scoped to Contents read/write on `DictatorEG2/Tahmeeleg`.
 - This is a workflow source change only. No workflow run has yet verified the new upload, no candidate APK has yet been confirmed in the secondary repository, and no stable release or manifest publication was performed.
 - PR #25 remains draft/unmerged; `main` was not modified. Physical-device testing and original signing-certificate continuity verification remain release gates.
+
+
+## Pro Max / website / reader implementation — 2026-12-13
+
+- Created isolated working branch `dictator/pro-max-site-reader-player` from `dictator/engine-update-center-verified`; main and PR #25 remain untouched.
+- Replaced the Telegram floating-banner copy with `قناة التحديثات والإصدارات الجديدة`; channel destination remains unchanged.
+- Fixed manga chapter classification for sites using numeric chapter URLs such as `/manga/<slug>/1/`. Numeric chapter paths are no longer routed through the series-catalogue parser; they are eligible for page-image extraction and CBZ creation.
+- Added a Python regression test for numeric chapter image extraction and another test ensuring a numeric chapter URL is not mistaken for a series collection.
+- Added an internal-reader action for completed CBZ downloads. The Downloads list now shows `قراءة` for CBZ items; Android validates the completed local archive and routes it through the existing ReaderPage path event instead of launching an external app.
+- CI push and signed candidate-build triggers now include this isolated branch. Candidate release publishing remains separate from stable publishing.
+- Not yet verified: Python/Flutter tests, Android compilation, signed APK build, physical-device reader flow, or real-site extraction for Stardima / StarzManga / GamingFree.
+- Remaining work from the approved scope: real-site extraction verification and adapters where needed; series/season discovery and batch behavior on the named video sites; persistent manga library/history and direct chapter opening; internal video/audio player; MP3 output; multiple-link batch intake; resume-after-process-death/device testing; data-saving mode; browser integration; floating player; and broader Pro Max parity.
+- Do not claim the full Pro Max scope is complete. Do not merge to main or publish a stable update until review and device verification.
