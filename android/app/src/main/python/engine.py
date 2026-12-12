@@ -528,7 +528,7 @@ def _gallery_collection_info(page_url):
     """Return a selectable chapter list from a public manga/comic series page."""
     parsed = urlparse(page_url)
     path = parsed.path.lower()
-    if any(token in path for token in ("chapter", "chap-", "reader", "read/")):
+    if any(token in path for token in ("chapter", "chap-", "reader", "read/")) or re.search(r"/\d+/?$", path):
         return None
     if not any(token in path for token in ("/manga/", "/comic/", "/comics/")):
         return None
