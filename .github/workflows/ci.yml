@@ -91,29 +91,29 @@ jobs:
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
           sha256sum "$APK"
-      - name: Upload signed Release APK for review
-        uses: actions/upload-artifact@v4
-        with:
-          name: tahmeel-release-${{ github.sha }}
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-          retention-days: 1
+      - name: Publish candidate APK to the secondary repository
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN" || {
+            echo "::error::Add the RELEASES_TOKEN Actions secret with Contents read/write access to DictatorEG2/Tahmeeleg."
+            exit 1
+          }
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK"
+          TAG="tahmeel-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
+          SIZE="$(stat -c '%s' "$APK")"
+          NOTES="$(printf 'Automated Tahmeel candidate build.\n\nSource commit: %s\nRun: %s (attempt %s)\nSHA-256: %s\nSize: %s bytes\n\nThis is a CI candidate, not a stable app update.' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$SHA256" "$SIZE")"
+          gh release create "$TAG" "$APK#app-release.apk" \
+            --repo DictatorEG2/Tahmeeleg \
+            --title "Tahmeel CI candidate ${GITHUB_RUN_NUMBER}" \
+            --notes "$NOTES"
 
-  publish-central:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_to_central == true
-    runs-on: ubuntu-latest
-    needs: [android-release]
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.ref }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: tahmeel-release-${{ github.sha }}
-          path: dist
       - name: Check central repository publishing credential
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_to_central == true
         env:
           UPDATES_TOKEN: ${{ secrets.DICTATOR_UPDATES_TOKEN }}
         run: |
@@ -122,13 +122,28 @@ jobs:
             echo "::error::Add the narrowly scoped DICTATOR_UPDATES_TOKEN Actions secret with write access to Dictator-Updates."
             exit 1
           }
+
+      - name: Download this run's candidate APK from the secondary repository
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_to_central == true
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          TAG="tahmeel-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release download "$TAG" --repo DictatorEG2/Tahmeeleg --pattern app-release.apk --dir dist
+          test -s dist/app-release.apk
+
       - uses: actions/checkout@v7
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_to_central == true
         with:
           repository: DictatorEG-coder/Dictator-Updates
           ref: main
           path: updates
           token: ${{ secrets.DICTATOR_UPDATES_TOKEN }}
+
       - name: Publish immutable APK and update stable manifest
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_to_central == true
         env:
           GH_TOKEN: ${{ secrets.DICTATOR_UPDATES_TOKEN }}
         shell: bash
