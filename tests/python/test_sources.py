@@ -305,6 +305,34 @@ def test_gallery_info_extracts_ordered_reader_pages(monkeypatch):
     ]
 
 
+
+def test_gallery_info_recognizes_numeric_manga_chapter_url(monkeypatch):
+    class Headers:
+        def get(self, key, default=""):
+            return "text/html" if key == "Content-Type" else default
+
+    class Response:
+        headers = Headers()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, limit):
+            return b"""<html><head><title>Chapter 1</title></head>
+            <body><div class='reader-content'>
+            <img data-src='/pages/001.jpg'><img data-src='/pages/002.jpg'>
+            </div></body></html>"""
+
+    monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *a, **k: Response())
+    result = engine._gallery_info("https://starzmanga.org/manga/sss-class-suicide-hunter/1/")
+    assert result is not None
+    assert result["title"] == "Chapter 1"
+    assert len(result["images"]) == 2
+
+
 def test_gallery_download_creates_complete_ordered_cbz(monkeypatch, tmp_path):
     import zipfile
 
