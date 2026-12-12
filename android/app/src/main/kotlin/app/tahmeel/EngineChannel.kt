@@ -248,6 +248,7 @@ class EngineChannel(
                     row.optString("path").takeIf { it.isNotEmpty() && it != "null" }?.let { MediaSaver.delete(ctx, it) }
                 }
                 File(ctx.filesDir, "download-work/$id").deleteRecursively()
+                File(ctx.filesDir, "reader-imports/$id.cbz").delete()
                 store.delete(id)
                 Events.changed(id)
                 true
@@ -259,6 +260,7 @@ class EngineChannel(
                         row.optString("path").takeIf { it.isNotEmpty() && it != "null" }?.let { MediaSaver.delete(ctx, it) }
                     }
                     File(ctx.filesDir, "download-work/$id").deleteRecursively()
+                    File(ctx.filesDir, "reader-imports/$id.cbz").delete()
                     store.delete(id)
                 }
                 Events.changed("many")
