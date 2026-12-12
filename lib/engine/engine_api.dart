@@ -126,6 +126,7 @@ class EngineApi {
   /// Opens the system folder picker; returns the new location label, or null when the user backs out.
   Future<String?> pickFolder() => _channel.invokeMethod<String>('pickFolder');
   Future<String> resetSaveLocation() async => await _channel.invokeMethod<String>('resetSaveLocation') ?? '';
+  Future<bool> openReader(String id) async => await _channel.invokeMethod<bool>('openReader', {'id': id}) ?? false;
   Future<bool> open(String id) async => await _channel.invokeMethod<bool>('open', {'id': id}) ?? false;
   Future<bool> share(String id) async => await _channel.invokeMethod<bool>('share', {'id': id}) ?? false;
   Future<void> closeShare() => _channel.invokeMethod('closeShare');
