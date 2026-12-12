@@ -391,3 +391,11 @@ The prior branch changes were reviewed before extending them. The branch must no
 - CI run 48918179993 confirmed Flutter checks pass, but Python test collection failed with a SyntaxError: the four Streamlink `session.set_option(...)` calls still contained literal escaped newline characters. This means the earlier correction note overstated the fix; the actual source was still malformed.
 - Corrected the four calls to separate physical Python lines in commit 131089a607cae7f10787f74e81ee8a134062d267. Await CI for this exact commit; no APK was built because the Android Release job was skipped after the Python failure.
 - Keep PR #25 draft and main untouched. Do not publish until Python, Flutter, signed ARM64 APK build, signature verification, and artifact upload pass, followed by physical Android 13 testing.
+
+
+## Latest CI verification — 2026-12-12
+
+- CI run 48918695958 (run #492) on the branch completed: Python engine tests **71 passed**; Flutter dependency resolution, formatting, analysis, and tests all passed.
+- Android ARM64 Release APK build succeeded, and `apksigner verify --verbose --print-certs` succeeded using the existing signing secrets. The only failing step was uploading the APK as an Actions artifact: GitHub reported the repository Actions artifact storage quota is full. No artifact was produced for this run, and the central publish job was skipped.
+- Current Actions artifact inventory shows 41 existing artifacts; many are large (roughly 53 MB release artifacts and roughly 100 MB debug artifacts) with expiry dates extending through 2026-12-19. No artifacts were deleted. The release artifact retention is now one day for future successful uploads, but this does not remove historical artifacts or immediately clear quota.
+- Keep the candidate unmerged and unpublished. Next: allow GitHub's expiry/quota recalculation or review old artifacts with the repository owner before any cleanup; then rerun the signed build/upload. Physical Android 13 tests remain required.
