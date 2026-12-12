@@ -347,7 +347,10 @@ class _DownloadsPageState extends State<DownloadsPage> {
     final del = SoftButton(label: null, icon: Icons.delete_outline_rounded, onTap: () => _delete(item));
     if (item.isDone) {
       return [
-        SoftButton(label: S.play, icon: Icons.play_arrow_rounded, onTap: () => _open(_api.open(item.id))),
+        if (item.optionId == 'cbz')
+          SoftButton(label: 'قراءة', icon: Icons.menu_book_rounded, onTap: () => _open(_api.openReader(item.id)))
+        else
+          SoftButton(label: S.play, icon: Icons.play_arrow_rounded, onTap: () => _open(_api.open(item.id))),
         SoftButton(label: null, icon: Icons.share_outlined, onTap: () => _open(_api.share(item.id))),
         del,
       ];
