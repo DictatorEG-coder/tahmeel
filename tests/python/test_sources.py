@@ -387,6 +387,16 @@ def test_gallery_download_creates_complete_ordered_cbz(monkeypatch, tmp_path):
         assert archive.read("0002.jpg") == b"second-image-bytes"
 
 
+
+def test_numeric_chapter_path_is_not_parsed_as_series_collection(monkeypatch):
+    def unexpected(*args, **kwargs):
+        raise AssertionError("chapter pages must bypass the series collection parser")
+    monkeypatch.setattr(engine.urllib.request, "urlopen", unexpected)
+    assert engine._gallery_collection_info(
+        "https://starzmanga.org/manga/sss-class-suicide-hunter/1/"
+    ) is None
+
+
 def test_manga_collection_lists_chapters_for_batch_selection(monkeypatch):
     class Headers:
         def get(self, key, default=""):
