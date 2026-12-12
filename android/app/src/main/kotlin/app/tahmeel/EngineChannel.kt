@@ -333,7 +333,9 @@ class EngineChannel(
                     ?: error("مسار الفصل غير متاح")
                 val uri = Uri.parse(stored)
                 val folder = File(ctx.filesDir, "reader-imports").apply { mkdirs() }.canonicalFile
-                val file = File(folder, "${UUID.randomUUID()}.cbz").canonicalFile
+                val downloadId = call.argument<String>("id")!!
+                require(downloadId.matches(Regex("[0-9a-fA-F-]{36}"))) { "معرّف التنزيل غير صالح" }
+                val file = File(folder, "$downloadId.cbz").canonicalFile
                 require(file.parentFile == folder) { "مسار الفصل غير آمن" }
                 val input = if (uri.scheme == "content") ctx.contentResolver.openInputStream(uri)
                     else if (uri.scheme == "file") File(uri.path!!).inputStream() else null
