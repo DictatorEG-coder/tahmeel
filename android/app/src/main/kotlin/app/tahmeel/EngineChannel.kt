@@ -328,12 +328,29 @@ class EngineChannel(
             "openReader" -> background(result) {
                 val row = store.get(call.argument<String>("id")!!) ?: error("عنصر التنزيل غير موجود")
                 require(row.optString("status") == "done") { "الفصل لم يكتمل تنزيله بعد" }
-                val path = row.optString("path").takeIf { it.isNotBlank() && it != "null" }
+                require(row.optString("optionId") == "cbz") { "هذا التنزيل ليس فصل مانجا" }
+                val stored = row.optString("path").takeIf { it.isNotBlank() && it != "null" }
                     ?: error("مسار الفصل غير متاح")
-                val file = File(path).canonicalFile
-                require(file.isFile && file.length() > 0L &&
-                    (file.extension.equals("cbz", true) || file.extension.equals("zip", true))) {
-                    "هذا التنزيل ليس ملف مانجا صالحًا"
+                val uri = Uri.parse(stored)
+                val folder = File(ctx.filesDir, "reader-imports").apply { mkdirs() }.canonicalFile
+                val file = File(folder, "${UUID.randomUUID()}.cbz").canonicalFile
+                require(file.parentFile == folder) { "مسار الفصل غير آمن" }
+                val input = if (uri.scheme == "content") ctx.contentResolver.openInputStream(uri)
+                    else if (uri.scheme == "file") File(uri.path!!).inputStream() else null
+                requireNotNull(input) { "تعذر فتح ملف الفصل المحفوظ" }
+                input.use { source ->
+                    file.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= 650L * 1024L * 1024L) { "حجم الفصل يتجاوز الحد الآمن" }
+                            output.write(buffer, 0, count)
+                        }
+                        require(total > 0L) { "ملف الفصل فارغ" }
+                    }
                 }
                 push("openReaderPath", file.absolutePath)
                 true
