@@ -180,13 +180,13 @@ class _HomePageState extends State<HomePage> {
               ? (error.message.isNotEmpty ? error.message : error.code)
               : error.toString();
           failedUrls.add(url);
-          failures.add(host + ': ' + (reason.length > 140 ? reason.substring(0, 140) : reason));
+          failures.add('$host: ${reason.length > 140 ? reason.substring(0, 140) : reason}');
         }
       }
       if (urls.length > maxLinks) {
         final rest = urls.skip(maxLinks).toList();
         failedUrls.addAll(rest);
-        failures.add('لم يتم فحص ' + rest.length.toString() + ' رابط إضافي؛ الحد الأقصى 20 رابطًا.');
+        failures.add('لم يتم فحص ${rest.length} رابط إضافي؛ الحد الأقصى 20 رابطًا.');
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -196,9 +196,9 @@ class _HomePageState extends State<HomePage> {
     if (queued > 0) {
       _controller.text = failedUrls.join('\n');
       widget.onStarted();
-      final note = skipped > 0 ? '؛ تم تأجيل ' + skipped.toString() + ' عنصرًا لتجنب دفعة ضخمة' : '';
+      final note = skipped > 0 ? '؛ تم تأجيل $skipped عنصرًا لتجنب دفعة ضخمة' : '';
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تمت إضافة ' + queued.toString() + ' عنصرًا إلى قائمة التحميل' + note)),
+        SnackBar(content: Text('تمت إضافة $queued عنصرًا إلى قائمة التحميل$note')),
       );
     }
     if (failures.isNotEmpty) {
