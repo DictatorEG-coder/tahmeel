@@ -1,6 +1,8 @@
 package app.tahmeel
 
 import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Build
@@ -9,19 +11,24 @@ import android.util.Rational
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.media3.common.MediaItem
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.core.content.ContextCompat
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import androidx.media3.ui.PlayerView
+import com.google.common.util.concurrent.ListenableFuture
 
 /**
- * Local video/audio playback stays inside Tahmeel. The Media3 controller supplies
- * play/pause, seek, duration, and buffering controls without handing the file to
- * another application.
+ * UI for the playback service. The MediaController attaches to the persistent
+ * MediaSession so playback survives leaving this Activity.
  */
+@UnstableApi
 class InternalPlayerActivity : Activity() {
-    private var player: ExoPlayer? = null
     private var heading: TextView? = null
     private var isVideo = false
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var controller: MediaController? = null
+    private var playerView: PlayerView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,15 +63,29 @@ class InternalPlayerActivity : Activity() {
             )
         }
         heading = titleView
+        playerView = view
         root.addView(titleView)
         root.addView(view)
         setContentView(root)
 
-        player = ExoPlayer.Builder(this).build().also { exo ->
-            view.player = exo
-            exo.setMediaItem(MediaItem.fromUri(uri))
-            exo.prepare()
-            exo.playWhenReady = true
+        // The service owns the player; the screen only controls it.
+        ContextCompat.startForegroundService(
+            this,
+            TahmeelPlaybackService.intent(this, uri, title)
+        )
+        val token = SessionToken(this, ComponentName(this, TahmeelPlaybackService::class.java))
+        controllerFuture = MediaController.Builder(this, token).buildAsync().also { future ->
+            future.addListener({
+                if (isFinishing || isDestroyed) {
+                    MediaController.releaseFuture(future)
+                    return@addListener
+                }
+                try {
+                    controller = future.get().also { view.player = it }
+                } catch (_: Exception) {
+                    finish()
+                }
+            }, ContextCompat.getMainExecutor(this))
         }
     }
 
@@ -86,14 +107,11 @@ class InternalPlayerActivity : Activity() {
         heading?.visibility = if (isInPictureInPictureMode) android.view.View.GONE else android.view.View.VISIBLE
     }
 
-    override fun onStop() {
-        if (!isInPictureInPictureMode) player?.pause()
-        super.onStop()
-    }
-
     override fun onDestroy() {
-        player?.release()
-        player = null
+        playerView?.player = null
+        controller = null
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controllerFuture = null
         super.onDestroy()
     }
 
