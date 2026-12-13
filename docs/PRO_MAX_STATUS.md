@@ -13,11 +13,14 @@ Base: dictator/engine-update-center-verified
 - Add a searchable in-app CBZ reading library backed by completed local downloads.
 - Add internal video/audio playback using Android Media3.
 - Add Android Picture-in-Picture for video playback (API 26+).
+- Add a Media3 MediaSession foreground service for playback continuity outside the player screen, including system media controls and background audio; newly committed and awaiting CI/device verification.
 - Keep the feature work isolated from `main`; no stable update publication is enabled by branch CI.
 
 ## Automated verification
 
-Workflow run: https://github.com/DictatorEG-coder/tahmeel/actions/runs/49043811209
+Previous verified workflow run (before background playback service): https://github.com/DictatorEG-coder/tahmeel/actions/runs/49043811209
+
+The MediaSession background-playback changes are newer than that APK and must pass a fresh CI build before they are considered build-verified.
 
 - Flutter dependency resolution, formatting, analysis, and tests: passed.
 - Python engine tests: passed.
@@ -47,7 +50,7 @@ Candidate:
 - Playlist/season discovery for supported sites, with a bounded and selectable result list.
 - Data-saving mode with honest quality/size estimates.
 - Browser/share workflow improvements.
-- Background audio playback and notification/media-session controls.
+- Validate the new background playback service, notification/media controls, Android 13/14 foreground-service behavior, and playback lifecycle on a physical device.
 - Broader site regression coverage and physical-device testing.
 
 ## Release safety
