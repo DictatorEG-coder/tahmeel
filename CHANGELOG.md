@@ -117,3 +117,6 @@ All notable changes are listed here. The format follows
 - Download from the share menu or a pasted link, with preview and quality choice
 - Background downloads with a progress notification, saved to the gallery
 - Download list with play, share, delete and retry
+
+### Added
+- Video playback: Android Picture-in-Picture for the built-in player on supported Android versions. Audio playback remains foreground-only; background audio is not yet implemented.
