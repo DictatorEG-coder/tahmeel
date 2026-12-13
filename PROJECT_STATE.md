@@ -425,3 +425,8 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Not yet verified: Python/Flutter tests, Android compilation, signed APK build, physical-device reader flow, or real-site extraction for Stardima / StarzManga / GamingFree.
 - Remaining work from the approved scope: real-site extraction verification and adapters where needed; series/season discovery and batch behavior on the named video sites; MP3 output; multiple-link batch intake; resume-after-process-death/device testing; data-saving mode; browser integration; floating/PiP playback; background audio; and broader Pro Max parity.
 - Do not claim the full Pro Max scope is complete. Do not merge to main or publish a stable update until review and device verification.
+
+
+## Playback follow-up — 2026-12-13
+- Added Android Picture-in-Picture entry for video playback when the user leaves the player on supported Android versions (API 26+). The player receives the actual MIME type and only video enters PiP; audio does not.
+- This is a source change awaiting the next CI build and device verification. It does not add background audio or claim full floating-player parity.
