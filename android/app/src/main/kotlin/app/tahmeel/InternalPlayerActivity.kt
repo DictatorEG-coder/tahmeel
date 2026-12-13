@@ -3,6 +3,9 @@ package app.tahmeel
 import android.app.Activity
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Build
+import android.app.PictureInPictureParams
+import android.util.Rational
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -17,11 +20,14 @@ import androidx.media3.ui.PlayerView
  */
 class InternalPlayerActivity : Activity() {
     private var player: ExoPlayer? = null
+    private var heading: TextView? = null
+    private var isVideo = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val uri = intent.getStringExtra(EXTRA_URI)
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
+        isVideo = intent.getStringExtra(EXTRA_MIME).orEmpty().startsWith("video/")
         if (uri.isNullOrBlank()) {
             finish()
             return
@@ -33,7 +39,7 @@ class InternalPlayerActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
         }
-        val heading = TextView(this).apply {
+        heading = TextView(this).apply {
             text = title.ifBlank { "تحميل" }
             setTextColor(Color.WHITE)
             textSize = 16f
@@ -61,8 +67,26 @@ class InternalPlayerActivity : Activity() {
         }
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (isVideo && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isInPictureInPictureMode) {
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(16, 9))
+                .build()
+            enterPictureInPictureMode(params)
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: android.content.res.Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        heading?.visibility = if (isInPictureInPictureMode) android.view.View.GONE else android.view.View.VISIBLE
+    }
+
     override fun onStop() {
-        player?.pause()
+        if (!isInPictureInPictureMode) player?.pause()
         super.onStop()
     }
 
@@ -75,5 +99,6 @@ class InternalPlayerActivity : Activity() {
     companion object {
         const val EXTRA_URI = "app.tahmeel.player.URI"
         const val EXTRA_TITLE = "app.tahmeel.player.TITLE"
+        const val EXTRA_MIME = "app.tahmeel.player.MIME"
     }
 }
