@@ -39,7 +39,7 @@ class InternalPlayerActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
         }
-        heading = TextView(this).apply {
+        val titleView = TextView(this).apply {
             text = title.ifBlank { "تحميل" }
             setTextColor(Color.WHITE)
             textSize = 16f
@@ -55,7 +55,8 @@ class InternalPlayerActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
             )
         }
-        root.addView(heading)
+        heading = titleView
+        root.addView(titleView)
         root.addView(view)
         setContentView(root)
 
