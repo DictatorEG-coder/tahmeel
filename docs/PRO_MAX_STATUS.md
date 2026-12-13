@@ -1,9 +1,9 @@
 # Tahmeel Pro Max implementation status
 
-Last updated: 2026-12-13
-Working branch: dictator/pro-max-site-reader-player
-Pull request: https://github.com/DictatorEG-coder/tahmeel/pull/27
-Base: dictator/engine-update-center-verified
+Last updated: 2026-12-13  
+Working branch: `dictator/pro-max-site-reader-player`  
+Pull request: https://github.com/DictatorEG-coder/tahmeel/pull/27  
+Base: `dictator/engine-update-center-verified`
 
 ## Implemented on this branch
 
@@ -13,46 +13,50 @@ Base: dictator/engine-update-center-verified
 - Add a searchable in-app CBZ reading library backed by completed local downloads.
 - Add internal video/audio playback using Android Media3.
 - Add Android Picture-in-Picture for video playback (API 26+).
-- Add a Media3 MediaSession foreground service for background playback and Android system media controls; Android build is running, physical-device behavior remains unverified.
-- Add bounded multi-link paste/import: up to 20 links and 100 queued items per submission, sequential extraction, saved default quality, playlist enqueue, and per-link failure reporting; Flutter analysis is being rerun after lint cleanup.
-- Add a Media3 MediaSession foreground service for playback continuity outside the player screen, including system media controls and background audio; newly committed and awaiting CI/device verification.
-- Keep the feature work isolated from `main`; no stable update publication is enabled by branch CI.
+- Add a Media3 MediaSession service for playback continuity outside the player screen and Android system media controls.
+- Add bounded multi-link paste/import: up to 20 links per submission and 100 queued items, sequential extraction, saved default quality, playlist enqueue, and per-link failure reporting.
+- Add Data Saver mode: remembers and restores the user's previous quality/concurrency preferences; while enabled it defaults to 480p, limits active downloads to one, and reduces HLS/DASH fragment concurrency from four to one.
+- Bump bundled extractor engine version to 1.4.8 and add a Python regression test for fragment throttling.
+- Keep feature work isolated from `main`; branch CI does not publish stable updates.
 
-## Automated verification
+## Latest automated verification
 
-Previous verified workflow run (before background playback service): https://github.com/DictatorEG-coder/tahmeel/actions/runs/49043811209
+Latest code commits are undergoing CI. Treat the new Data Saver feature as pending until the latest workflow on the current branch completes successfully.
 
-The MediaSession background-playback changes are newer than that APK and must pass a fresh CI build before they are considered build-verified.
+Previously verified baseline (before Data Saver changes):
+- Flutter formatting, analysis, and tests passed.
+- Python engine tests passed.
+- Android ARM64 release build and APK signature verification passed.
+- Candidate release upload to `DictatorEG2/Tahmeeleg` passed.
+- Stable central update publication was skipped as intended.
 
-- Flutter dependency resolution, formatting, analysis, and tests: passed.
-- Python engine tests: passed.
-- Android ARM64 release APK build: passed.
-- APK signature verification: passed (v2 signer present).
-- Candidate release upload to `DictatorEG2/Tahmeeleg`: passed.
-- Stable central update publication: skipped as intended.
-
-Candidate:
-- Release: https://github.com/DictatorEG2/Tahmeeleg/releases/tag/tahmeel-ci-49043811209-2
-- APK: https://github.com/DictatorEG2/Tahmeeleg/releases/download/tahmeel-ci-49043811209-2/app-release.apk
-- SHA-256: `469c1ec87696d2ab794ed44e42419108144cd128b766aeaab587736691292d9d`
-- Signing certificate SHA-256: `57b74c7b5e0a975e1ff2be71bd8333c240d41f89985e8f783ad78e726b0c786b`
+Previous candidate (does not contain Data Saver or the latest changes):
+- Release: https://github.com/DictatorEG2/Tahmeeleg/releases/tag/tahmeel-ci-49129645921-1
+- APK: https://github.com/DictatorEG2/Tahmeeleg/releases/download/tahmeel-ci-49129645921-1/app-release.apk
+- SHA-256: `bbd751632d384393a16163a500b2205f521855d61e2bcfb2c15cd80da0b61636`
 
 ## Not yet verified on a physical device
 
-- Internal playback and PiP behavior on Android 13.
+- Internal playback, background audio, system media controls, and PiP behavior on Android 13.
 - CBZ reading flow from completed downloads.
+- Data Saver behavior and restoring preferences.
+- Multi-link import and queue behavior.
 - Actual extraction/download on Stardima, StarzManga, and GamingFree URLs.
 - Pause/resume after process death; persisted partial state exists but recovery is not device-verified.
 - Full season/episode discovery on arbitrary non-yt-dlp websites.
 
+## MP3 implementation decision
+
+- Media3 Transformer relies on Android MediaCodec encoders. Android's documented Transformer muxers cover MP4, WebM, AAC, Ogg, and WAV, but do not provide MP3 output.
+- Genuine MP3 conversion therefore needs a separate MP3 encoder such as LAME plus a decoder path to PCM. No library has been integrated yet: its ARM64 packaging, maintenance, build compatibility, and license obligations must be checked first.
+- Never relabel M4A/AAC as MP3.
+
 ## Remaining scope
 
-- Real multi-link paste/import with duplicate detection and per-link results.
-- MP3 transcoding (must first choose and validate an Android-compatible encoder; do not relabel M4A as MP3).
-- Playlist/season discovery for supported sites, with a bounded and selectable result list.
-- Data-saving mode with honest quality/size estimates.
+- Integrate and test a maintained, compatible MP3 encoder with bounded-memory PCM decoding.
+- Improve playlist/season discovery for supported sites, with bounded selectable results and real URL tests.
 - Browser/share workflow improvements.
-- Validate the new background playback service, notification/media controls, Android 13/14 foreground-service behavior, and playback lifecycle on a physical device.
+- Verify background playback, notification/media controls, Android foreground-service behavior, PiP, CBZ reading, multi-link, and Data Saver on a physical device.
 - Broader site regression coverage and physical-device testing.
 
 ## Release safety
