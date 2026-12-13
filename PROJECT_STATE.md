@@ -1,9 +1,20 @@
 # PROJECT_STATE — Tahmeel
 
-Last reviewed: 2026-12-12
-Working branch: dictator/engine-update-center-verified
-Base branch: main
-Pull request: #25 (draft; not merged)
+Last reviewed: 2026-12-13
+Working branch: dictator/pro-max-site-reader-player
+Base branch: dictator/engine-update-center-verified
+Pull request: #27 (draft; not merged)
+
+## Current Pro Max feature branch work
+
+- This branch is isolated from `main`; PR #27 is draft and has not been merged.
+- Corrected Telegram update banner text, numeric manga chapter detection, bounded CBZ archive sizing, searchable local CBZ library, internal Media3 player, and video PiP.
+- Added a Media3 `MediaSessionService` for background audio/system media controls. This code is committed but awaits the current Android CI build and physical-device testing.
+- Added bounded multi-link paste/import: up to 20 links per submission and 100 queued items per batch, sequential metadata extraction, default-quality selection, playlist batch enqueue, and per-link failure reporting. This code awaits the current Flutter CI run.
+- Prior candidate run 49043811209 verified Flutter/Python/Android build and APK v2 signature, but predates the background playback and multi-link commits. Do not distribute that APK as containing these latest changes.
+- Latest verification run for current changes: https://github.com/DictatorEG-coder/tahmeel/actions/runs/49129414847 (in progress at last check).
+- No stable update has been published; do not merge or publish without explicit approval.
+
 
 ## Non-negotiable Dictator project rules
 
