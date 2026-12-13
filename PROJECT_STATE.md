@@ -441,3 +441,15 @@ The prior branch changes were reviewed before extending them. The branch must no
 ## Playback follow-up — 2026-12-13
 - Added Android Picture-in-Picture entry for video playback when the user leaves the player on supported Android versions (API 26+). The player receives the actual MIME type and only video enters PiP; audio does not.
 - This is a source change awaiting the next CI build and device verification. It does not add background audio or claim full floating-player parity.
+
+
+## Data saver implementation — 2026-12-13
+
+- Added a user-facing Data Saver toggle to Settings on `dictator/pro-max-site-reader-player`.
+- Enabling it stores the user's current default quality and concurrency preferences, sets the default video quality to 480p, and limits active download workers to one. Disabling it restores the saved preferences.
+- The preference is passed from Kotlin to the Chaquopy engine; HLS/DASH fragment concurrency drops from four to one while enabled.
+- Bumped the bundled extractor engine version from 1.4.7 to 1.4.8 so signed engine update logic recognizes the change.
+- Added a Python regression test proving fragment concurrency changes from four to one.
+- CI is running for the latest commits. Do not call this build-verified until the latest branch workflow succeeds.
+- MP3 research: Android Media3 Transformer relies on device MediaCodec encoders and its documented muxers include AAC, Ogg, WAV, and WebM, not MP3. A separate LAME encoder is required for real MP3 conversion; no MP3 library has been added yet because ABI compatibility, maintenance, and license obligations still need validation.
+- Main remains untouched, PR #27 remains draft, and no stable release has been published.
