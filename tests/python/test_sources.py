@@ -305,6 +305,34 @@ def test_gallery_info_extracts_ordered_reader_pages(monkeypatch):
     ]
 
 
+
+def test_gallery_info_recognizes_numeric_manga_chapter_url(monkeypatch):
+    class Headers:
+        def get(self, key, default=""):
+            return "text/html" if key == "Content-Type" else default
+
+    class Response:
+        headers = Headers()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, limit):
+            return b"""<html><head><title>Chapter 1</title></head>
+            <body><div class='reader-content'>
+            <img data-src='/pages/001.jpg'><img data-src='/pages/002.jpg'>
+            </div></body></html>"""
+
+    monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *a, **k: Response())
+    result = engine._gallery_info("https://starzmanga.org/manga/sss-class-suicide-hunter/1/")
+    assert result is not None
+    assert result["title"] == "Chapter 1"
+    assert len(result["images"]) == 2
+
+
 def test_gallery_download_creates_complete_ordered_cbz(monkeypatch, tmp_path):
     import zipfile
 
@@ -357,6 +385,16 @@ def test_gallery_download_creates_complete_ordered_cbz(monkeypatch, tmp_path):
         assert archive.namelist() == ["0001.jpg", "0002.jpg"]
         assert archive.read("0001.jpg") == b"first-image-bytes"
         assert archive.read("0002.jpg") == b"second-image-bytes"
+
+
+
+def test_numeric_chapter_path_is_not_parsed_as_series_collection(monkeypatch):
+    def unexpected(*args, **kwargs):
+        raise AssertionError("chapter pages must bypass the series collection parser")
+    monkeypatch.setattr(engine.urllib.request, "urlopen", unexpected)
+    assert engine._gallery_collection_info(
+        "https://starzmanga.org/manga/sss-class-suicide-hunter/1/"
+    ) is None
 
 
 def test_manga_collection_lists_chapters_for_batch_selection(monkeypatch):

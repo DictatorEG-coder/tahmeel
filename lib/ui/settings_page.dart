@@ -24,6 +24,8 @@ class _SettingsPageState extends State<SettingsPage> {
   final _api = EngineApi.instance;
   String _quality = 'best';
   bool _ask = true;
+  bool _dataSaver = false;
+  bool _dataSaverChanging = false;
   int _concurrent = 2;
   Map<String, dynamic> _stats = const {};
   String _version = '';
@@ -84,12 +86,60 @@ class _SettingsPageState extends State<SettingsPage> {
     _api.getPref('default_quality').then((v) {
       if (mounted && v != null && _choices.contains(v)) setState(() => _quality = v);
     });
+    _api.getPref('data_saver').then((v) {
+      if (mounted) setState(() => _dataSaver = v == '1');
+    });
   }
 
   @override
   void dispose() {
     _engineUpdateTapSubscription?.cancel();
     super.dispose();
+  }
+
+  Future<void> _toggleDataSaver(bool enabled) async {
+    if (_dataSaverChanging || enabled == _dataSaver) return;
+    setState(() => _dataSaverChanging = true);
+    try {
+      if (enabled) {
+        final previousQuality = await _api.getPref('default_quality') ?? _quality;
+        final previousConcurrent = await _api.getPref('max_concurrent') ?? '$_concurrent';
+        await _api.setPref('data_saver_previous_quality', previousQuality);
+        await _api.setPref('data_saver_previous_concurrent', previousConcurrent);
+        await _api.setPref('default_quality', '480');
+        await _api.setPref('max_concurrent', '1');
+        await _api.setPref('data_saver', '1');
+        if (mounted) {
+          setState(() {
+            _dataSaver = true;
+            _quality = '480';
+            _concurrent = 1;
+          });
+          _toast('تم تفعيل توفير البيانات: الجودة الافتراضية 480p وتنزيل واحد في الوقت نفسه.');
+        }
+      } else {
+        final previousQuality = await _api.getPref('data_saver_previous_quality') ?? 'best';
+        final previousConcurrent = await _api.getPref('data_saver_previous_concurrent') ?? '2';
+        final quality = _choices.contains(previousQuality) ? previousQuality : 'best';
+        final concurrent = int.tryParse(previousConcurrent);
+        final workers = concurrent != null && concurrent >= 1 && concurrent <= 4 ? concurrent : 2;
+        await _api.setPref('default_quality', quality);
+        await _api.setPref('max_concurrent', '$workers');
+        await _api.setPref('data_saver', '0');
+        if (mounted) {
+          setState(() {
+            _dataSaver = false;
+            _quality = quality;
+            _concurrent = workers;
+          });
+          _toast('تم إيقاف توفير البيانات واستعادة إعداداتك السابقة.');
+        }
+      }
+    } catch (_) {
+      if (mounted) _toast('تعذر تغيير وضع توفير البيانات.');
+    } finally {
+      if (mounted) setState(() => _dataSaverChanging = false);
+    }
   }
 
   Future<void> _refreshStats() async {
@@ -448,11 +498,15 @@ class _SettingsPageState extends State<SettingsPage> {
                           children: [
                             _title(p, S.defaultQuality),
                             const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final c in _choices)
+                            IgnorePointer(
+                              ignoring: _dataSaver,
+                              child: Opacity(
+                                opacity: _dataSaver ? 0.5 : 1,
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    for (final c in _choices)
                                   QualityChip(
                                     label: _label(c),
                                     selected: _quality == c,
@@ -460,8 +514,10 @@ class _SettingsPageState extends State<SettingsPage> {
                                       setState(() => _quality = c);
                                       _api.setPref('default_quality', c);
                                     },
-                                  ),
-                              ],
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -476,11 +532,15 @@ class _SettingsPageState extends State<SettingsPage> {
                             const SizedBox(height: 2),
                             Text(S.concurrentNote, style: TextStyle(color: p.mute, fontSize: 12)),
                             const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final n in const [1, 2, 3, 4])
+                            IgnorePointer(
+                              ignoring: _dataSaver,
+                              child: Opacity(
+                                opacity: _dataSaver ? 0.5 : 1,
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    for (final n in const [1, 2, 3, 4])
                                   QualityChip(
                                     label: '$n',
                                     selected: _concurrent == n,
@@ -488,8 +548,37 @@ class _SettingsPageState extends State<SettingsPage> {
                                       setState(() => _concurrent = n);
                                       _api.setPref('max_concurrent', '$n');
                                     },
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(height: 1, color: p.line),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _title(p, 'توفير البيانات'),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'يحدد الجودة الافتراضية عند 480p ويوقف التنزيلات المتوازية وأجزاء البث المتعددة. تُستعاد إعداداتك السابقة عند الإيقاف.',
+                                    style: TextStyle(color: p.mute, fontSize: 12, height: 1.4),
                                   ),
-                              ],
+                                ],
+                              ),
+                            ),
+                            Switch(
+                              value: _dataSaver,
+                              activeThumbColor: p.onAccent,
+                              activeTrackColor: p.accent,
+                              onChanged: _dataSaverChanging ? null : _toggleDataSaver,
                             ),
                           ],
                         ),

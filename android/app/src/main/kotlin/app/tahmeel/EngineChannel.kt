@@ -248,6 +248,7 @@ class EngineChannel(
                     row.optString("path").takeIf { it.isNotEmpty() && it != "null" }?.let { MediaSaver.delete(ctx, it) }
                 }
                 File(ctx.filesDir, "download-work/$id").deleteRecursively()
+                File(ctx.filesDir, "reader-imports/$id.cbz").delete()
                 store.delete(id)
                 Events.changed(id)
                 true
@@ -259,6 +260,7 @@ class EngineChannel(
                         row.optString("path").takeIf { it.isNotEmpty() && it != "null" }?.let { MediaSaver.delete(ctx, it) }
                     }
                     File(ctx.filesDir, "download-work/$id").deleteRecursively()
+                    File(ctx.filesDir, "reader-imports/$id.cbz").delete()
                     store.delete(id)
                 }
                 Events.changed("many")
@@ -324,6 +326,53 @@ class EngineChannel(
             "resetSaveLocation" -> {
                 MediaSaver.setTree(ctx, null)
                 result.success(MediaSaver.label(ctx))
+            }
+            "openReader" -> background(result) {
+                val row = store.get(call.argument<String>("id")!!) ?: error("عنصر التنزيل غير موجود")
+                require(row.optString("status") == "done") { "الفصل لم يكتمل تنزيله بعد" }
+                require(row.optString("optionId") == "cbz") { "هذا التنزيل ليس فصل مانجا" }
+                val stored = row.optString("path").takeIf { it.isNotBlank() && it != "null" }
+                    ?: error("مسار الفصل غير متاح")
+                val uri = Uri.parse(stored)
+                val folder = File(ctx.filesDir, "reader-imports").apply { mkdirs() }.canonicalFile
+                val downloadId = call.argument<String>("id")!!
+                require(downloadId.matches(Regex("[0-9a-fA-F-]{36}"))) { "معرّف التنزيل غير صالح" }
+                val file = File(folder, "$downloadId.cbz").canonicalFile
+                require(file.parentFile == folder) { "مسار الفصل غير آمن" }
+                val input = if (uri.scheme == "content") ctx.contentResolver.openInputStream(uri)
+                    else if (uri.scheme == "file") File(uri.path!!).inputStream() else null
+                requireNotNull(input) { "تعذر فتح ملف الفصل المحفوظ" }
+                input.use { source ->
+                    file.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= 650L * 1024L * 1024L) { "حجم الفصل يتجاوز الحد الآمن" }
+                            output.write(buffer, 0, count)
+                        }
+                        require(total > 0L) { "ملف الفصل فارغ" }
+                    }
+                }
+                push("openReaderPath", file.absolutePath)
+                true
+            }
+            "playInternal" -> background(result) {
+                val row = store.get(call.argument<String>("id")!!) ?: error("عنصر التنزيل غير موجود")
+                require(row.optString("status") == "done") { "الملف لم يكتمل تنزيله بعد" }
+                val mime = row.optString("mime")
+                require(mime.startsWith("video/") || mime.startsWith("audio/")) { "صيغة الملف لا يدعمها المشغل الداخلي" }
+                val uri = row.optString("path").takeIf { it.isNotBlank() && it != "null" }
+                    ?: error("مسار الملف غير متاح")
+                main.post {
+                    activity.startActivity(Intent(activity, InternalPlayerActivity::class.java)
+                        .putExtra(InternalPlayerActivity.EXTRA_URI, uri)
+                        .putExtra(InternalPlayerActivity.EXTRA_TITLE, row.optString("title"))
+                        .putExtra(InternalPlayerActivity.EXTRA_MIME, mime))
+                }
+                true
             }
             "open" -> result.success(viewOrShare(call.argument<String>("id")!!, share = false))
             "share" -> result.success(viewOrShare(call.argument<String>("id")!!, share = true))

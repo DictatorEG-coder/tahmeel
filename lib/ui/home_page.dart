@@ -108,17 +108,116 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  List<String> _extractUrls(String text) {
+    final matches = RegExp(r'(?:https?://\S+|magnet:\?\S+)', caseSensitive: false).allMatches(text);
+    final urls = <String>[];
+    for (final match in matches) {
+      final value = match.group(0)!.replaceAll(RegExp(r'[.,)\]}>"،؛!?]+$'), '');
+      if (value.isNotEmpty && !urls.contains(value)) urls.add(value);
+    }
+    return urls;
+  }
+
   void _submit(String text) {
-    final url = extractUrl(text);
-    if (url == null) {
+    final urls = _extractUrls(text);
+    if (urls.isEmpty) {
       setState(() {
         _error = S.noLinkFound;
         _info = null;
       });
       return;
     }
-    _controller.text = url;
-    _load(url);
+    if (urls.length > 1) {
+      _queueMultiple(urls);
+      return;
+    }
+    _controller.text = urls.single;
+    _load(urls.single);
+  }
+
+  Future<void> _queueMultiple(List<String> urls) async {
+    if (_loading) return;
+    const maxLinks = 20;
+    const maxItems = 100;
+    final failedUrls = <String>[];
+    final failures = <String>[];
+    var queued = 0;
+    var skipped = 0;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+      _errorDetail = null;
+      _info = null;
+      _selected = null;
+    });
+
+    try {
+      final preference = await _api.getPref('default_quality');
+      await _api.askNotifications();
+      for (final url in urls.take(maxLinks)) {
+        try {
+          final info = await _api.info(url);
+          final option = pickQuality(info.options, preference);
+          if (info.isPlaylist) {
+            final remaining = maxItems - queued;
+            if (remaining <= 0) {
+              throw StateError('وصلت الدفعة إلى الحد الآمن وهو 100 عنصر');
+            }
+            final items = info.items.take(remaining).toList();
+            if (items.isEmpty) throw StateError('القائمة لا تحتوي على عناصر قابلة للتحميل');
+            await _api.enqueueBatch(info, items, option);
+            queued += items.length;
+            skipped += info.items.length - items.length;
+          } else {
+            if (queued >= maxItems) throw StateError('وصلت الدفعة إلى الحد الآمن وهو 100 عنصر');
+            await _api.enqueue(info, option);
+            queued++;
+          }
+        } catch (error) {
+          final host = Uri.tryParse(url)?.host ?? url;
+          final reason = error is EngineFailure
+              ? (error.message.isNotEmpty ? error.message : error.code)
+              : error.toString();
+          failedUrls.add(url);
+          failures.add('$host: ${reason.length > 140 ? reason.substring(0, 140) : reason}');
+        }
+      }
+      if (urls.length > maxLinks) {
+        final rest = urls.skip(maxLinks).toList();
+        failedUrls.addAll(rest);
+        failures.add('لم يتم فحص ${rest.length} رابط إضافي؛ الحد الأقصى 20 رابطًا.');
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+
+    if (!mounted) return;
+    if (queued > 0) {
+      _controller.text = failedUrls.join('\n');
+      widget.onStarted();
+      final note = skipped > 0 ? '؛ تم تأجيل $skipped عنصرًا لتجنب دفعة ضخمة' : '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تمت إضافة $queued عنصرًا إلى قائمة التحميل$note')),
+      );
+    }
+    if (failures.isNotEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('نتيجة إضافة الروابط'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(child: Text(failures.join('\n'))),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('حسنًا')),
+          ],
+        ),
+      );
+    } else if (mounted) {
+      _clear();
+    }
   }
 
   Future<void> _load(String url) async {

@@ -76,7 +76,7 @@ class S {
   static const updateCheckServerError = 'تعذّر الوصول إلى GitHub';
   static const upToDate = 'لديك أحدث نسخة';
   static const checkFailed = 'تعذّر فحص التحديثات';
-  static const channelJoin = 'إن وجدت في التطبيق نفعًا، فلا تنسَ الدعاء لصاحبه بالتوفيق والسداد.';
+  static const channelJoin = 'قناة التحديثات والإصدارات الجديدة';
   static const channelUrl = 'https://t.me/Dictator_channel2';
   static String newVersion(String v) => 'نسخة جديدة $v متاحة';
   static const installUpdate = 'تنزيل وتثبيت التحديث';

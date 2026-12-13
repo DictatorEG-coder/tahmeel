@@ -1,9 +1,20 @@
 # PROJECT_STATE — Tahmeel
 
-Last reviewed: 2026-12-12
-Working branch: dictator/engine-update-center-verified
-Base branch: main
-Pull request: #25 (draft; not merged)
+Last reviewed: 2026-12-13
+Working branch: dictator/pro-max-site-reader-player
+Base branch: dictator/engine-update-center-verified
+Pull request: #27 (draft; not merged)
+
+## Current Pro Max feature branch work
+
+- This branch is isolated from `main`; PR #27 is draft and has not been merged.
+- Corrected Telegram update banner text, numeric manga chapter detection, bounded CBZ archive sizing, searchable local CBZ library, internal Media3 player, and video PiP.
+- Added a Media3 `MediaSessionService` for background audio/system media controls. This code is committed but awaits the current Android CI build and physical-device testing.
+- Added bounded multi-link paste/import: up to 20 links per submission and 100 queued items per batch, sequential metadata extraction, default-quality selection, playlist batch enqueue, and per-link failure reporting. This code awaits the current Flutter CI run.
+- Prior candidate run 49043811209 verified Flutter/Python/Android build and APK v2 signature, but predates the background playback and multi-link commits. Do not distribute that APK as containing these latest changes.
+- Latest verification run for current changes: https://github.com/DictatorEG-coder/tahmeel/actions/runs/49129414847 (in progress at last check).
+- No stable update has been published; do not merge or publish without explicit approval.
+
 
 ## Non-negotiable Dictator project rules
 
@@ -410,3 +421,35 @@ The prior branch changes were reviewed before extending them. The branch must no
 - Removed the cross-job Actions artifact dependency. The candidate upload requires the `RELEASES_TOKEN` Actions secret in `DictatorEG-coder/tahmeel`, scoped to Contents read/write on `DictatorEG2/Tahmeeleg`.
 - This is a workflow source change only. No workflow run has yet verified the new upload, no candidate APK has yet been confirmed in the secondary repository, and no stable release or manifest publication was performed.
 - PR #25 remains draft/unmerged; `main` was not modified. Physical-device testing and original signing-certificate continuity verification remain release gates.
+
+
+## Pro Max / website / reader implementation — 2026-12-13
+
+- Created isolated working branch `dictator/pro-max-site-reader-player` from `dictator/engine-update-center-verified`; main and PR #25 remain untouched.
+- Replaced the Telegram floating-banner copy with `قناة التحديثات والإصدارات الجديدة`; channel destination remains unchanged.
+- Fixed manga chapter classification for sites using numeric chapter URLs such as `/manga/<slug>/1/`. Numeric chapter paths are no longer routed through the series-catalogue parser; they are eligible for page-image extraction and CBZ creation.
+- Added a Python regression test for numeric chapter image extraction and another test ensuring a numeric chapter URL is not mistaken for a series collection.
+- Added an internal-reader action for completed CBZ downloads. The Downloads list now shows `قراءة` for CBZ items; Android validates and imports the saved content URI into the app's private reader workspace, then routes it through the existing ReaderPage path event instead of launching an external app.
+- Added a searchable reading library inside the Reader tab. It lists completed CBZ chapters from the local download database, supports title search and manual refresh, and opens a selected chapter directly in the built-in reader.
+- Added a native Media3 ExoPlayer screen for completed local video/audio downloads. The Downloads play action now opens the in-app player for video/audio MIME types; other document formats retain their existing open behavior. Playback is currently foreground-only (pauses when the player activity stops); background audio and floating/PiP playback remain future work.
+- CI push and signed candidate-build triggers now include this isolated branch. Candidate release publishing remains separate from stable publishing.
+- Not yet verified: Python/Flutter tests, Android compilation, signed APK build, physical-device reader flow, or real-site extraction for Stardima / StarzManga / GamingFree.
+- Remaining work from the approved scope: real-site extraction verification and adapters where needed; series/season discovery and batch behavior on the named video sites; MP3 output; multiple-link batch intake; resume-after-process-death/device testing; data-saving mode; browser integration; floating/PiP playback; background audio; and broader Pro Max parity.
+- Do not claim the full Pro Max scope is complete. Do not merge to main or publish a stable update until review and device verification.
+
+
+## Playback follow-up — 2026-12-13
+- Added Android Picture-in-Picture entry for video playback when the user leaves the player on supported Android versions (API 26+). The player receives the actual MIME type and only video enters PiP; audio does not.
+- This is a source change awaiting the next CI build and device verification. It does not add background audio or claim full floating-player parity.
+
+
+## Data saver implementation — 2026-12-13
+
+- Added a user-facing Data Saver toggle to Settings on `dictator/pro-max-site-reader-player`.
+- Enabling it stores the user's current default quality and concurrency preferences, sets the default video quality to 480p, and limits active download workers to one. Disabling it restores the saved preferences.
+- The preference is passed from Kotlin to the Chaquopy engine; HLS/DASH fragment concurrency drops from four to one while enabled.
+- Bumped the bundled extractor engine version from 1.4.7 to 1.4.8 so signed engine update logic recognizes the change.
+- Added a Python regression test proving fragment concurrency changes from four to one.
+- CI is running for the latest commits. Do not call this build-verified until the latest branch workflow succeeds.
+- MP3 research: Android Media3 Transformer relies on device MediaCodec encoders and its documented muxers include AAC, Ogg, WAV, and WebM, not MP3. A separate LAME encoder is required for real MP3 conversion; no MP3 library has been added yet because ABI compatibility, maintenance, and license obligations still need validation.
+- Main remains untouched, PR #27 remains draft, and no stable release has been published.

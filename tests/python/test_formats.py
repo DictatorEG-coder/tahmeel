@@ -72,3 +72,10 @@ def test_size_is_read_from_text_when_the_site_gives_no_numbers():
     assert engine._quality({"format_note": "480p"}) == 480
     assert engine._quality({"format_id": "1"}) == 0
     assert engine._quality({"format_id": "3000k"}) == 0
+
+
+def test_data_saver_reduces_hls_fragment_parallelism(monkeypatch):
+    monkeypatch.setattr(engine, "_data_saver", False)
+    assert engine._opts()["concurrent_fragment_downloads"] == 4
+    engine.set_data_saver(True)
+    assert engine._opts()["concurrent_fragment_downloads"] == 1

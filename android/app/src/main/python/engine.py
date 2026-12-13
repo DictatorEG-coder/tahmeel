@@ -23,7 +23,7 @@ from urllib.parse import urljoin, urlparse
 from concurrent.futures import ThreadPoolExecutor
 
 # Bumped whenever engine.py changes; signed engine updates only apply when newer than this.
-ENGINE_VERSION = "1.4.7"
+ENGINE_VERSION = "1.4.8"
 
 _RELEASES = "https://github.com/yt-dlp/yt-dlp/releases"
 _API_LATEST = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
@@ -40,6 +40,7 @@ _cache_lock = threading.Lock()
 _data_dir = None
 _qjs_path = None
 _store = False
+_data_saver = False
 _curl_cffi_state = None
 _curl_cffi_error = None
 _curl_cffi_lock = threading.Lock()
@@ -93,6 +94,13 @@ def configure(data_dir, qjs_path=None, store=False):
     else:
         version = _version()
     return json.dumps({"ok": True, "version": version})
+
+
+def set_data_saver(enabled):
+    """Reduce HLS/DASH parallel fragment requests when the user enables data saver."""
+    global _data_saver
+    _data_saver = bool(enabled)
+    return _data_saver
 
 
 def _updated_path():
@@ -528,7 +536,7 @@ def _gallery_collection_info(page_url):
     """Return a selectable chapter list from a public manga/comic series page."""
     parsed = urlparse(page_url)
     path = parsed.path.lower()
-    if any(token in path for token in ("chapter", "chap-", "reader", "read/")):
+    if any(token in path for token in ("chapter", "chap-", "reader", "read/")) or re.search(r"/\d+/?$", path):
         return None
     if not any(token in path for token in ("/manga/", "/comic/", "/comics/")):
         return None
@@ -587,8 +595,10 @@ _GALLERY_MIME_EXT = {
     "image/avif": ".avif", "image/gif": ".gif",
 }
 _GALLERY_MAX_PAGES = 300
-_GALLERY_MAX_PAGE_BYTES = 40 * 1024 * 1024
-_GALLERY_MAX_TOTAL_BYTES = 600 * 1024 * 1024
+# ReaderParser currently caps structured archives at 50 MiB and reads the archive
+# before decoding pages. Keep gallery archives below that limit for low-memory phones.
+_GALLERY_MAX_PAGE_BYTES = 8 * 1024 * 1024
+_GALLERY_MAX_TOTAL_BYTES = 48 * 1024 * 1024
 
 
 def _gallery_info(page_url):
@@ -596,8 +606,12 @@ def _gallery_info(page_url):
     parsed_url = urlparse(page_url)
     path = parsed_url.path.lower()
     query = parsed_url.query.lower()
-    path_marker = any(token in path for token in ("chapter", "chap-", "reader", "read/"))
-    collection_path = any(token in path for token in ("/manga/", "/comic/", "/comics/"))
+    # Manga sites commonly use /manga/<slug>/<number>/ for a chapter without
+    # spelling "chapter" in the URL. Treat a numeric final segment as a reader page,
+    # otherwise the page can be mistaken for a series catalogue.
+    numeric_chapter = bool(re.search(r"/\d+/?$", path))
+    path_marker = numeric_chapter or any(token in path for token in ("chapter", "chap-", "reader", "read/"))
+    collection_path = any(token in path for token in ("/manga/", "/comic/", "/comics/")) and not numeric_chapter
     query_marker = "chapter=" in query or "chap=" in query
     if not (path_marker or collection_path or query_marker):
         return None
@@ -861,7 +875,7 @@ def _opts(extra=None, lg=None):
         "retries": 1,
         "fragment_retries": 2,
         "extractor_retries": 1,
-        "concurrent_fragment_downloads": _FRAGMENTS,
+        "concurrent_fragment_downloads": 1 if _data_saver else _FRAGMENTS,
         "continuedl": True,
         "restrictfilenames": True,
         "nopart": False,

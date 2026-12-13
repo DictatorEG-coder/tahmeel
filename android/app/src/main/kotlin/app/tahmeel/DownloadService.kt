@@ -102,8 +102,9 @@ class DownloadService : Service() {
     // Respect the device's memory class instead of blindly running four Python/yt-dlp jobs.
     // User preference is an upper bound; low-RAM devices are always kept to one worker.
     private fun limit(): Int {
-        val requested = (getSharedPreferences("app", Context.MODE_PRIVATE)
-            .getString("max_concurrent", null)?.toIntOrNull() ?: DEFAULT_LIMIT)
+        val preferences = getSharedPreferences("app", Context.MODE_PRIVATE)
+        if (preferences.getBoolean("data_saver", false)) return 1
+        val requested = (preferences.getString("max_concurrent", null)?.toIntOrNull() ?: DEFAULT_LIMIT)
             .coerceIn(1, MAX_LIMIT)
         val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val deviceLimit = when {

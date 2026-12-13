@@ -7,6 +7,17 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- Reader: a searchable in-app library for downloaded CBZ manga chapters, with direct opening in the built-in reader.
+- Playback: a built-in Media3 player for completed video and audio downloads.
+- Playback: a MediaSession foreground service to continue audio outside the player screen and expose Android system media controls (awaiting CI and device verification).
+
+### Changed
+- Telegram floating banner now identifies the channel as the source for updates and new releases.
+- Manga chapter URLs ending in numeric segments are classified as chapter pages, not series catalogues.
+- Manga chapter archive downloads are capped below the reader's safe archive-size limit for low-memory devices.
+
+
+### Added
 
 - Settings: number of simultaneous downloads (1 to 4, default 2)
 
@@ -107,3 +118,6 @@ All notable changes are listed here. The format follows
 - Download from the share menu or a pasted link, with preview and quality choice
 - Background downloads with a progress notification, saved to the gallery
 - Download list with play, share, delete and retry
+
+### Added
+- Video playback: Android Picture-in-Picture for the built-in player on supported Android versions. Audio playback remains foreground-only; background audio is not yet implemented.
