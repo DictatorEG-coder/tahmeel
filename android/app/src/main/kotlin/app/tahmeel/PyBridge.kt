@@ -20,6 +20,10 @@ object PyBridge {
             module.callAttr("configure", dataDir(ctx), ctx.applicationInfo.nativeLibraryDir + "/libqjs.so", BuildConfig.STORE)
             configured = true
         }
+        module.callAttr(
+            "set_data_saver",
+            ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getBoolean("data_saver", false)
+        )
         return module
     }
 
