@@ -369,7 +369,8 @@ class EngineChannel(
                 main.post {
                     activity.startActivity(Intent(activity, InternalPlayerActivity::class.java)
                         .putExtra(InternalPlayerActivity.EXTRA_URI, uri)
-                        .putExtra(InternalPlayerActivity.EXTRA_TITLE, row.optString("title")))
+                        .putExtra(InternalPlayerActivity.EXTRA_TITLE, row.optString("title"))
+                        .putExtra(InternalPlayerActivity.EXTRA_MIME, mime))
                 }
                 true
             }
