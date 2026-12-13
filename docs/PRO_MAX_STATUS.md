@@ -13,6 +13,8 @@ Base: dictator/engine-update-center-verified
 - Add a searchable in-app CBZ reading library backed by completed local downloads.
 - Add internal video/audio playback using Android Media3.
 - Add Android Picture-in-Picture for video playback (API 26+).
+- Add a Media3 MediaSession foreground service for background playback and Android system media controls; Android build is running, physical-device behavior remains unverified.
+- Add bounded multi-link paste/import: up to 20 links and 100 queued items per submission, sequential extraction, saved default quality, playlist enqueue, and per-link failure reporting; Flutter analysis is being rerun after lint cleanup.
 - Add a Media3 MediaSession foreground service for playback continuity outside the player screen, including system media controls and background audio; newly committed and awaiting CI/device verification.
 - Keep the feature work isolated from `main`; no stable update publication is enabled by branch CI.
 
