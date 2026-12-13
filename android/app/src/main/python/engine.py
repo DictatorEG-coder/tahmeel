@@ -40,6 +40,7 @@ _cache_lock = threading.Lock()
 _data_dir = None
 _qjs_path = None
 _store = False
+_data_saver = False
 _curl_cffi_state = None
 _curl_cffi_error = None
 _curl_cffi_lock = threading.Lock()
@@ -93,6 +94,13 @@ def configure(data_dir, qjs_path=None, store=False):
     else:
         version = _version()
     return json.dumps({"ok": True, "version": version})
+
+
+def set_data_saver(enabled):
+    """Reduce HLS/DASH parallel fragment requests when the user enables data saver."""
+    global _data_saver
+    _data_saver = bool(enabled)
+    return _data_saver
 
 
 def _updated_path():
@@ -867,7 +875,7 @@ def _opts(extra=None, lg=None):
         "retries": 1,
         "fragment_retries": 2,
         "extractor_retries": 1,
-        "concurrent_fragment_downloads": _FRAGMENTS,
+        "concurrent_fragment_downloads": 1 if _data_saver else _FRAGMENTS,
         "continuedl": True,
         "restrictfilenames": True,
         "nopart": False,
