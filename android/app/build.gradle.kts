@@ -80,6 +80,8 @@ dependencies {
     // Internal playback for completed local video/audio downloads.
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
+    // Persistent background playback and Android system media controls.
+    implementation("androidx.media3:media3-session:1.5.1")
 }
 
 chaquopy {
